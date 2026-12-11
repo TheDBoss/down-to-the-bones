@@ -1,0 +1,14 @@
+{
+    "name": "Game.Tests.PlayMode",
+    "rootNamespace": "Game.Tests",
+    "references": ["Game.Shared", "Game.Net", "Game.Server", "Game.Client", "UnityEngine.TestRunner"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
