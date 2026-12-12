@@ -1,0 +1,19 @@
+using UnityEngine;
+
+namespace Game.Shared
+{
+    /// <summary>Conversões da câmera isométrica. Sem dependência de rede.</summary>
+    public static class IsoMath
+    {
+        /// <summary>Giro da câmera em Y. Mantém W apontando para "cima" na tela.</summary>
+        public const float CameraYaw = 45f;
+
+        /// <summary>Converte o input da tela (WASD) para direção no mundo, com módulo no máximo 1.</summary>
+        public static Vector3 ScreenToWorld(Vector2 input)
+        {
+            input = Vector2.ClampMagnitude(input, 1f);
+            Vector3 dir = new Vector3(input.x, 0f, input.y);
+            return Quaternion.Euler(0f, CameraYaw, 0f) * dir;
+        }
+    }
+}

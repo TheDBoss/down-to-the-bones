@@ -1,7 +1,7 @@
 {
     "name": "Game.Net",
     "rootNamespace": "Game.Net",
-    "references": ["Game.Shared", "FishNet.Runtime"],
+    "references": ["Game.Shared", "FishNet.Runtime", "Unity.InputSystem"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

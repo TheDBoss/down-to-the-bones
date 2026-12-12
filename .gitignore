@@ -27,3 +27,7 @@ crashlytics-build.properties
 Thumbs.db
 # Telemetria local
 /Telemetry/
+
+# Solução gerada pela Unity
+*.slnx
+/Logs/
