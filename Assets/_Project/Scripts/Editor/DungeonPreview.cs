@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Game.Client;
 using Game.Shared;
 using UnityEditor;
@@ -262,6 +263,61 @@ namespace Game.Editor
             string path = Path.Combine(dir, "extracao.png");
             Render(cam, path);
             Debug.Log($"[Captura] extracao seed={seed} -> {path}");
+        }
+
+        /// <summary>
+        /// Captura das animações: 6 esqueletos, cada um parado num quadro de um clipe (parado, andar, golpe, magia,
+        /// dano, morte). -executeMethod Game.Editor.DungeonPreview.CaptureAnimations
+        /// </summary>
+        [MenuItem("Down to the Bones/Fase 0/Capturar animações (Docs/img)")]
+        public static void CaptureAnimations()
+        {
+            var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var sun = new GameObject("Sol").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            MoodBuilder.ApplyLighting(sun);
+            MoodBuilder.CreateVolume();
+            DungeonLayout layout = DungeonGenerator.Generate(42);
+            DungeonAssembler.Build(layout, library);
+            PlacedRoom combat = layout.Rooms[layout.IndexOf(RoomType.Combat)];
+            Vector3 origin = new Vector3(combat.X * RoomCatalog.CellSize, 0f, combat.Y * RoomCatalog.CellSize) + new Vector3(3f, 0f, 2.5f);
+
+            const string rig = "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/Animations/fbx/Rig_Medium/";
+            (string fbx, string clip, float t)[] poses =
+            {
+                ("Rig_Medium_General", "Idle_A", 0.3f), ("Rig_Medium_MovementBasic", "Walking_A", 0.3f),
+                ("Rig_Medium_General", "Use_Item", 0.55f), ("Rig_Medium_General", "Throw", 0.6f),
+                ("Rig_Medium_General", "Hit_A", 0.2f), ("Rig_Medium_General", "Death_A", 0.79f),
+            };
+            var warrior = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Warrior_Enemy.prefab");
+            for (int k = 0; k < poses.Length; k++)
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(warrior);
+                go.transform.SetPositionAndRotation(origin + new Vector3(k * 1.9f, 0f, 4f), Quaternion.Euler(0f, 200f, 0f));
+                AnimationClip clip = AssetDatabase.LoadAllAssetsAtPath(rig + poses[k].fbx + ".fbx").OfType<AnimationClip>()
+                    .FirstOrDefault(c => c.name == poses[k].clip);
+                Transform visual = go.transform.Find("Visual");
+                if (clip != null && visual != null) clip.SampleAnimation(visual.gameObject, poses[k].t);
+            }
+            var lightGo = new GameObject("Luz");
+            lightGo.transform.position = origin + new Vector3(4.75f, 4f, 2f);
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 14f;
+            light.intensity = 6f;
+            light.color = PlayerTorch.TorchColor;
+
+            var camGo = new GameObject("Camera");
+            var cam = camGo.AddComponent<Camera>();
+            MoodBuilder.SetupCamera(cam);
+            Quaternion rot = Quaternion.Euler(30f, 0f, 0f);
+            camGo.transform.SetPositionAndRotation(origin + new Vector3(4.75f, 1f, 4f) - rot * Vector3.forward * 10f, rot);
+            cam.fieldOfView = 40f;
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img", "animacoes.png"));
+            Render(cam, path);
+            Debug.Log($"[Captura] animacoes -> {path}");
         }
 
         private static GameObject Place(GameObject prefab, Vector3 position, Vector3 lookAt)

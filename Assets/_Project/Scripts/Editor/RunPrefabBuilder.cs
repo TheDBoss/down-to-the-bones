@@ -136,6 +136,9 @@ namespace Game.Editor
             return material;
         }
 
+        /// <summary>Material das faíscas de acerto (partículas, cor vem da partícula).</summary>
+        public static Material SparkMaterial() => Flat("Spark.mat", Color.white);
+
         private static Material Flat(string file, Color color)
         {
             string path = Materials + file;

@@ -64,6 +64,7 @@ namespace Game.Editor
                 visual.transform.localPosition = Vector3.up;
             }
             visual.name = "Visual";
+            if (model != null) AnimationBuilder.Attach(visual, root.AddComponent<CharacterAnimation>(), null, null, monster);
             AttachWeapon(visual.transform, archer ? "Skeleton_Crossbow" : "Skeleton_Blade");
 
             var feedback = root.AddComponent<MonsterFeedback>();

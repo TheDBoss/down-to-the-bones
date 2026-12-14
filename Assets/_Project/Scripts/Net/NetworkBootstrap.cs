@@ -11,7 +11,8 @@ namespace Game.Net
     ///   -client [-address 127.0.0.1] [-port 7770]
     ///   -autoquit                            (teste) servidor fecha após 30 s sem clientes
     ///   -lag 150                             (teste) latência simulada de ida e volta, em ms
-    /// Sem argumentos (ex.: no editor), não faz nada e o NetworkHudCanvas do FishNet cuida dos botões.
+    ///   -name Luiz                           nome mostrado acima da cabeça
+    /// Sem -server nem -client, o menu principal (Game.Client.MainMenu) chama <see cref="StartHost"/> ou <see cref="StartClient"/>.
     /// </summary>
     public class NetworkBootstrap : MonoBehaviour
     {
@@ -33,6 +34,7 @@ namespace Game.Net
             }
 
             string[] args = Environment.GetCommandLineArgs();
+            if (GetArg(args, "-name") is { } name) PlayerRun.ChosenName = name;
             ushort port = ushort.TryParse(GetArg(args, "-port"), out ushort p) ? p : _defaultPort;
             string address = GetArg(args, "-address") ?? _defaultAddress;
 
@@ -62,8 +64,25 @@ namespace Game.Net
         /// ficar 30 s sem nenhum cliente, para não ficar escondido segurando a porta.
         /// Um servidor dedicado de verdade não recebe essa flag.
         /// </summary>
+        private static readonly bool LogMemory = HasArg(Environment.GetCommandLineArgs(), "-logpos") ||
+                                                 HasArg(Environment.GetCommandLineArgs(), "-botmove");
+        private float _nextMemoryLog = 10f;
+
+        /// <summary>Teste longo: memória e quantidade de objetos a cada 30 s, para ver vazamento.</summary>
+        private void LogMemoryUsage()
+        {
+            if (!LogMemory || Time.unscaledTime < _nextMemoryLog) return;
+            _nextMemoryLog = Time.unscaledTime + 30f;
+            long managed = GC.GetTotalMemory(false) / 1024;
+            long unity = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1024;
+            int objects = FindObjectsByType<GameObject>(FindObjectsSortMode.None).Length;
+            Debug.Log($"[Mem] t={Time.unscaledTime:F0} gerenciada_kb={managed} unity_kb={unity} objetos={objects} " +
+                      $"monstros={Monster.All.Count} itens={LootDrop.All.Count} jogadores={PlayerHealth.All.Count}");
+        }
+
         private void Update()
         {
+            LogMemoryUsage();
             if (!_autoQuit) return;
             NetworkManager nm = InstanceFinder.NetworkManager;
             if (nm != null && nm.ServerManager.Started && nm.ServerManager.Clients.Count > 0)
@@ -89,6 +108,45 @@ namespace Game.Net
             sim.SetLatency(roundTripMs / 2);
             sim.SetEnabled(true);
             Debug.Log($"[Bootstrap] Simulador de latência ligado: {roundTripMs} ms ida e volta ({roundTripMs / 2} ms por lado)");
+        }
+
+        /// <summary>Linha de comando pediu servidor ou cliente: o menu não aparece.</summary>
+        public static bool CommandLineStarts
+        {
+            get
+            {
+                string[] args = Environment.GetCommandLineArgs();
+                return HasArg(args, "-server") || HasArg(args, "-client");
+            }
+        }
+
+        /// <summary>Menu: "Hospedar" (servidor e cliente neste mesmo jogo).</summary>
+        public static bool StartHost(ushort port)
+        {
+            NetworkManager nm = InstanceFinder.NetworkManager;
+            if (nm == null) return false;
+            if (!nm.ServerManager.StartConnection(port)) return false;
+            nm.ClientManager.StartConnection("127.0.0.1", port);
+            Debug.Log($"[Bootstrap] Hospedando na porta {port}");
+            return true;
+        }
+
+        /// <summary>Menu: "Entrar" num servidor pelo IP.</summary>
+        public static bool StartClient(string address, ushort port)
+        {
+            NetworkManager nm = InstanceFinder.NetworkManager;
+            if (nm == null) return false;
+            Debug.Log($"[Bootstrap] Cliente conectando em {address}:{port}");
+            return nm.ClientManager.StartConnection(address, port);
+        }
+
+        /// <summary>Menu: sair da partida (desliga cliente e, se hospedando, o servidor).</summary>
+        public static void Stop()
+        {
+            NetworkManager nm = InstanceFinder.NetworkManager;
+            if (nm == null) return;
+            if (nm.ClientManager.Started) nm.ClientManager.StopConnection();
+            if (nm.ServerManager.Started) nm.ServerManager.StopConnection(true);
         }
 
         private static bool HasArg(string[] args, string name) => Array.IndexOf(args, name) >= 0;

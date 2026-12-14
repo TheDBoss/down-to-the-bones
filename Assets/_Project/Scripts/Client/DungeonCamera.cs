@@ -20,6 +20,9 @@ namespace Game.Client
         private Camera _camera;
         private Transform _target;
         private Vector3 _velocity;
+        private Vector3 _smoothed;
+        /// <summary>Tremor de câmera (CombatFeel), somado depois da suavização.</summary>
+        public static Vector3 ShakeOffset;
         private float _distance;
 
         private void Awake()
@@ -42,7 +45,7 @@ namespace Game.Client
         private void SetTarget(Transform target)
         {
             _target = target;
-            if (_target != null) transform.position = DesiredPosition(CameraSettings.Active);
+            if (_target != null) transform.position = _smoothed = DesiredPosition(CameraSettings.Active);
         }
 
         /// <summary>Distância atual (com o zoom da rodinha). O painel F1 pode mudar.</summary>
@@ -67,7 +70,9 @@ namespace Game.Client
 
             Apply(s);
             if (_target == null) return;
-            transform.position = Vector3.SmoothDamp(transform.position, DesiredPosition(s), ref _velocity, s.SmoothTime);
+            if (_smoothed == Vector3.zero) _smoothed = transform.position;
+            _smoothed = Vector3.SmoothDamp(_smoothed, DesiredPosition(s), ref _velocity, s.SmoothTime);
+            transform.position = _smoothed + transform.rotation * ShakeOffset;
             _target = Follow();
         }
 

@@ -139,6 +139,14 @@ namespace Game.Net
             if (slowed != _slowed.Value) _slowed.Value = slowed;
             _agent.speed = MonsterRules.Speed(Stats, slowed, MagicSettingsOrDefault.FrostSlow);
 
+            // Não fica em cima de jogador: é empurrado para fora (o agente respeita o NavMesh).
+            foreach (PlayerHealth p in PlayerHealth.All)
+            {
+                if (p == null || p.IsOut) continue;
+                Vector3 push = BodyRules.Separation(transform.position, p.transform.position, BodyRules.ContactDistance);
+                if (push != Vector3.zero) _agent.Move(push);
+            }
+
             if (_state == MonsterState.Windup)
             {
                 FaceTarget();
@@ -190,6 +198,8 @@ namespace Game.Net
                 return;
             }
 
+            // Indo atrás do jogador, para encostado nele (não tenta entrar no mesmo lugar).
+            _agent.stoppingDistance = d.Move == MonsterMove.TowardTarget ? BodyRules.ContactDistance + 0.1f : 0.1f;
             switch (d.Move)
             {
                 case MonsterMove.TowardTarget:

@@ -86,7 +86,7 @@ namespace Game.Net
             }
             int match = RunState.Instance != null ? RunState.Instance.Match : 1;
             TelemetryLog.BeginMatch(match, seed);
-            TelemetryLog.Write("match_start", "partida", match, "seed", seed, "jogadores", PlayerRun.All.Count, "baus", RunFloor.Chests.Count,
+            TelemetryLog.Write("match_start", "partida", match, "seed", seed, "evento", FloorEvents.For(seed).ToString(), "jogadores", PlayerRun.All.Count, "baus", RunFloor.Chests.Count,
                 "limite_s", _limitSeconds);
             Debug.Log($"[Partida] inicio partida={match} seed={seed} baus={RunFloor.Chests.Count} espinhos={RunFloor.Plates.Count} " +
                       $"porta={RunFloor.HasDoor} portal={RunFloor.HasPortal} limite={_limitSeconds:F0}s");
@@ -186,6 +186,8 @@ namespace Game.Net
         private void Drop(LootSettings.Table table, Vector3 center, string source)
         {
             List<(ItemId Item, int Count)> rolled = LootRules.Roll(table, _rng);
+            for (int extra = 1; extra < FloorEvents.LootRolls(FloorEvents.For(DungeonNetwork.CurrentSeed)); extra++)
+                rolled.AddRange(LootRules.Roll(table, _rng)); // evento "Andar abençoado"
             var parts = new List<string>();
             foreach ((ItemId item, int count) in rolled)
             {

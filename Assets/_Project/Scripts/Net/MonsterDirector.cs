@@ -89,12 +89,12 @@ namespace Game.Net
         {
             NavMeshDataInstance old = _navMesh;
             _navMesh = NavBaker.Bake(root, 0.4f, "Monstro");
-            if (old.valid) old.Remove(); // o novo entra antes de tirar o velho: agentes não ficam sem chão
+            NavBaker.Release(old); // o novo entra antes de tirar o velho: agentes não ficam sem chão
         }
 
         private void OnDestroy()
         {
-            if (_navMesh.valid) _navMesh.Remove();
+            NavBaker.Release(_navMesh);
             if (Instance == this) Instance = null;
         }
 
@@ -140,6 +140,14 @@ namespace Game.Net
         {
             _wave = wave;
             MonsterKind[] kinds = WaveRules.Composition(wave);
+            int extra = FloorEvents.ExtraWarriors(FloorEvents.For(DungeonNetwork.CurrentSeed), wave); // evento "Horda"
+            if (extra > 0)
+            {
+                var more = new MonsterKind[kinds.Length + extra];
+                kinds.CopyTo(more, 0);
+                for (int i = kinds.Length; i < more.Length; i++) more[i] = MonsterKind.Warrior;
+                kinds = more;
+            }
             Debug.Log($"[Onda] onda={wave} monstros={kinds.Length} sala={_layout.Rooms[_combatRoom].Template.Id}");
             if (wave == 1) _wave1Time = Time.time;
             for (int i = 0; i < kinds.Length; i++)
@@ -183,6 +191,24 @@ namespace Game.Net
     /// <summary>Monta um NavMesh só com a geometria do andar (servidor para os monstros; bots de teste também).</summary>
     public static class NavBaker
     {
+        private static readonly List<(NavMeshDataInstance Instance, NavMeshData Data)> Baked = new();
+
+        /// <summary>
+        /// Tira o NavMesh e destrói os dados. Só Remove() deixava o NavMeshData vivo: no teste de 15 min a memória
+        /// subia ~12 MB a cada andar novo.
+        /// </summary>
+        public static void Release(NavMeshDataInstance instance)
+        {
+            if (!instance.valid) return;
+            instance.Remove();
+            for (int i = Baked.Count - 1; i >= 0; i--)
+            {
+                if (!Baked[i].Instance.Equals(instance)) continue;
+                if (Baked[i].Data != null) UnityEngine.Object.Destroy(Baked[i].Data);
+                Baked.RemoveAt(i);
+            }
+        }
+
         public static NavMeshDataInstance Bake(GameObject root, float agentRadius, string logTag)
         {
             var timer = Stopwatch.StartNew();
@@ -200,6 +226,7 @@ namespace Game.Net
             settings.agentHeight = 2f;
             NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
             NavMeshDataInstance instance = NavMesh.AddNavMeshData(data);
+            Baked.Add((instance, data));
             Debug.Log($"[{logTag}] NavMesh montado: {sources.Count} colisores em {timer.ElapsedMilliseconds} ms");
             return instance;
         }

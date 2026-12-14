@@ -23,3 +23,14 @@ Uma entrada por commit, em ordem.
 - **Por quê:** item 1 da fila da noite; base para balancear.
 - **Testar:** jogar uma partida com `.\run-local.bat 150` e rodar `powershell -File Tools\telemetry-summary.ps1`.
 - **Incompleto:** nada conhecido. Observação: fogo amigo domina o dano recebido nos testes de bot.
+
+## (commit desta entrada) — itens 2 a 8 juntos (limite de uso chegou)
+Não deu para separar um commit por item: os arquivos se cruzam e o limite de uso chegou. Tudo compila, 65/65 testes EditMode, build Windows OK.
+- **Teste 15 min:** logs [Mem]/[Sync], `Tools/long-test-report.ps1`, relatório em `Docs/teste-15min.md`; vazamento do NavMesh corrigido.
+- **Corpos sólidos:** `BodyRules` — jogador desliza em volta de esqueletos vivos (no movimento previsto, sem colisor físico) e esqueleto é empurrado para fora do jogador. Testar: andar contra um esqueleto.
+- **Animações KayKit:** `Personagem.controller` (parado/andar/correr, golpe=Use_Item, magia=Throw, esquiva, dano, morte) via `CharacterAnimation`, só com estado já replicado. Captura: `Docs/img/animacoes.png`. O pacote grátis não tem clipe de golpe com espada.
+- **Sensação de combate:** números de dano, tremor de câmera, hit-stop, faíscas, sons sintetizados; tudo no F1 com liga/desliga.
+- **Menu principal:** nome, Hospedar, Entrar por IP, volume, resolução, tela cheia; Esc no jogo; nomes acima da cabeça. Argumentos de linha de comando continuam (`-name` novo).
+- **Servidor dedicado:** `Game.Editor.ServerBuild.BuildAll`, ver `Docs/servidor-dedicado.md` (faltam módulos do Hub para Linux/servidor real).
+- **Salas novas + eventos do andar:** ver `Docs/ideias-noturnas.md` (aprovar/rejeitar).
+- **Incompleto:** 2ª rodada do teste de 15 min não analisada; nada disso foi testado por um humano ainda.

@@ -77,12 +77,28 @@ namespace Game.Client
             _telegraph.SetActive(false);
         }
 
+        /// <summary>Com animação, a morte é o clipe Death; sem ela, o corpo tomba.</summary>
+        private bool Animated
+        {
+            get
+            {
+                if (_animatorChecked) return _animated;
+                _animatorChecked = true;
+                Animator a = _visual != null ? _visual.GetComponent<Animator>() : null;
+                _animated = a != null && a.runtimeAnimatorController != null && a.enabled;
+                return _animated;
+            }
+        }
+
+        private bool _animatorChecked;
+        private bool _animated;
+
         private void LateUpdate()
         {
             if (_monster == null) return;
             bool dead = _monster.IsDead;
 
-            if (dead && !_fallen && _visual != null)
+            if (dead && !_fallen && _visual != null && !Animated)
             {
                 // Sem animação: o corpo tomba para trás.
                 _fallen = true;

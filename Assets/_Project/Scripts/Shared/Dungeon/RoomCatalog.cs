@@ -100,16 +100,23 @@ namespace Game.Shared
         public static readonly RoomTemplate[] All =
         {
             new("entrance", RoomType.Entrance, 3, 3, RoomTemplate.AllSides(3, 3)),
+            new("entrance_b", RoomType.Entrance, 4, 3, RoomTemplate.AllSides(4, 3, nx: 1, sx: 2)),
             // Combate: sala ampla quadrada e salão comprido, com portas em posições diferentes.
             new("combat_a", RoomType.Combat, 4, 4, RoomTemplate.AllSides(4, 4, nx: 1, sx: 2, ey: 1, wy: 2)),
             new("combat_b", RoomType.Combat, 5, 3, RoomTemplate.AllSides(5, 3)),
+            // Cripta: sala alta com corredor central entre fileiras de colunas.
+            new("combat_c", RoomType.Combat, 4, 5, RoomTemplate.AllSides(4, 5, nx: 1, sx: 2, ey: 3, wy: 1)),
             // Armadilhas: corredor norte-sul e corredor leste-oeste, só com portas nas pontas e uma lateral.
             new("trap_a", RoomType.Trap, 2, 5,
                 new SocketDef(0, 4, Dir.North), new SocketDef(1, 0, Dir.South), new SocketDef(1, 2, Dir.East), new SocketDef(0, 2, Dir.West)),
             new("trap_b", RoomType.Trap, 5, 2,
                 new SocketDef(4, 1, Dir.East), new SocketDef(0, 0, Dir.West), new SocketDef(2, 1, Dir.North), new SocketDef(2, 0, Dir.South)),
+            // Armadilha quadrada: espinho no meio e em dois cantos.
+            new("trap_c", RoomType.Trap, 3, 3, RoomTemplate.AllSides(3, 3)),
             new("treasure", RoomType.Treasure, 3, 3, RoomTemplate.AllSides(3, 3)),
+            new("treasure_b", RoomType.Treasure, 4, 3, RoomTemplate.AllSides(4, 3)),
             new("exit", RoomType.Exit, 3, 3, RoomTemplate.AllSides(3, 3)),
+            new("exit_b", RoomType.Exit, 4, 4, RoomTemplate.AllSides(4, 4, nx: 1, sx: 2, ey: 2, wy: 1)),
         };
 
         private static Dictionary<string, RoomTemplate> _byId;

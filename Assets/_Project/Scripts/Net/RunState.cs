@@ -36,6 +36,10 @@ namespace Game.Net
 
         private void Awake()
         {
+            _phase.OnChange += (_, next, asServer) =>
+            {
+                if (next == MatchPhase.Summary && LogSync && (asServer || !IsServerStarted)) StartCoroutine(LogSyncLater(_match.Value));
+            };
             _chestMask.OnChange += (_, _, _) => ApplyToFloor();
             _doorOpen.OnChange += (_, _, _) => ApplyToFloor();
         }
@@ -67,6 +71,26 @@ namespace Game.Net
             _applying = true;
             RunFloor.Apply(_chestMask.Value, _doorOpen.Value);
             _applying = false;
+        }
+
+        private static readonly bool LogSync =
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-logpos") >= 0 || Array.IndexOf(Environment.GetCommandLineArgs(), "-botmove") >= 0;
+
+        /// <summary>
+        /// Teste: 3 s depois do fim da partida (todos parados), cada processo registra posição, vida e mochila de
+        /// todos. Servidor e clientes têm de bater.
+        /// </summary>
+        private System.Collections.IEnumerator LogSyncLater(int match)
+        {
+            yield return new WaitForSeconds(3f);
+            foreach (PlayerRun run in PlayerRun.All)
+            {
+                if (run == null) continue;
+                Vector3 p = run.transform.position;
+                Debug.Log($"[Sync] partida={match} jogador={run.OwnerId} pos={p.x:F2},{p.z:F2} vida={run.Health.Health} " +
+                          $"situacao={run.Status} mochila={LootRules.Describe(run.Counts())} servidor={IsServerStarted}");
+            }
+            Debug.Log($"[Sync] partida={match} baus={_chestMask.Value} porta={_doorOpen.Value} andar={DungeonRuntime.Current?.Hash():X8} servidor={IsServerStarted}");
         }
 
         [Server]

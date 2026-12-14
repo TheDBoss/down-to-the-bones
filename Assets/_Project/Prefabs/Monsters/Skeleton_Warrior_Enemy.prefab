@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 9046296549542803909}
   - component: {fileID: 3702365827135353661}
   - component: {fileID: 4099607228839113925}
+  - component: {fileID: 7565822862520327554}
   - component: {fileID: 7628391123948486674}
   m_Layer: 0
   m_Name: Skeleton_Warrior_Enemy
@@ -183,6 +184,22 @@ MonoBehaviour:
   _settings: {fileID: 11400000, guid: b983ec0954c2cc1438e8ecce68703452, type: 2}
   _combat: {fileID: 11400000, guid: 4308de87c7581e94f9d9d5a7c6ced51c, type: 2}
   _magic: {fileID: 11400000, guid: 3ea1c801d88696a4a8c1f727b197c645, type: 2}
+--- !u!114 &7565822862520327554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6423737023471681665}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2738441d63aea014db859a9a0cdd94fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Client::Game.Client.CharacterAnimation
+  _animator: {fileID: 6923625536361455907}
+  _motor: {fileID: 0}
+  _health: {fileID: 0}
+  _monster: {fileID: 4099607228839113925}
 --- !u!114 &7628391123948486674
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -319,13 +336,43 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -5515783359193845756, guid: 431d687415741d940b91ca500214686e, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1770641425207067860}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 431d687415741d940b91ca500214686e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6923625536361455907}
   m_SourcePrefab: {fileID: 100100000, guid: 431d687415741d940b91ca500214686e, type: 3}
 --- !u!4 &4613914451329550227 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 431d687415741d940b91ca500214686e, type: 3}
   m_PrefabInstance: {fileID: 5155869241252470904}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &5425775508333419817 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 431d687415741d940b91ca500214686e, type: 3}
+  m_PrefabInstance: {fileID: 5155869241252470904}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &6923625536361455907
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5425775508333419817}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 046a3d8219422314382243afb1da7ea8, type: 2}
+  m_CullingMode: 1
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!4 &8428859987627479164 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -5515783359193845756, guid: 431d687415741d940b91ca500214686e, type: 3}

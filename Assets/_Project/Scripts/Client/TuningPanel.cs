@@ -63,6 +63,15 @@ namespace Game.Client
             s.Ambient = Slider("Luz ambiente", s.Ambient, 0f, 0.5f, "0.00");
             s.Validate();
 
+            GUILayout.Space(6f);
+            GUILayout.Label("Sensação de combate (salva sozinha)");
+            FeelSettings.DamageNumbers = GUILayout.Toggle(FeelSettings.DamageNumbers, " Números de dano");
+            FeelSettings.Particles = GUILayout.Toggle(FeelSettings.Particles, " Faíscas ao acertar");
+            FeelSettings.Sounds = GUILayout.Toggle(FeelSettings.Sounds, " Sons de acerto");
+            FeelSettings.Shake = Slider("Tremor de câmera", FeelSettings.Shake, 0f, 2f, "0.0");
+            FeelSettings.HitStop = Slider("Pausa no acerto", FeelSettings.HitStop, 0f, 0.15f, "0.00 s");
+            if (GUI.changed) FeelSettings.Save();
+
             GUILayout.Space(8f);
             if (GUILayout.Button("Salvar como padrão"))
             {

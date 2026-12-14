@@ -34,6 +34,7 @@ namespace Game.Client
         private float _hurtUntil;
         private float _healUntil;
         private Color? _tint;
+        private Animator _animator;
 
         private void Awake()
         {
@@ -76,10 +77,15 @@ namespace Game.Client
 
         private void LateUpdate()
         {
-            bool dead = _health != null && _health.IsOut; // morto ou fora da partida (extraiu): some
-
+            // Fora da partida (extraiu) some. Morto: com animação, fica caído (clipe Death); sem, some.
+            bool outOfMatch = _health != null && _health.Run != null && _health.Run.IsOut;
+            bool dead = _health != null && _health.IsDead;
+            if (_animator == null && _visual != null) _animator = _visual.GetComponent<Animator>();
+            bool animated = _animator != null && _animator.runtimeAnimatorController != null && _animator.enabled;
+            bool hidden = outOfMatch || (dead && !animated);
             foreach (Renderer r in _modelRenderers)
-                if (r != null) r.enabled = !dead;
+                if (r != null) r.enabled = !hidden;
+            dead = dead || outOfMatch;
 
             if (_swingArc != null) _swingArc.SetActive(!dead && Time.time < _swingUntil);
             if (_shieldIndicator != null) _shieldIndicator.SetActive(!dead && _motor != null && _motor.IsBlocking);

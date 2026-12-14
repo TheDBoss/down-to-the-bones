@@ -360,7 +360,7 @@ namespace Game.Net
             _navRoot = DungeonRuntime.Root;
             _navDoorOpen = RunFloor.DoorOpen;
             _nav = NavBaker.Bake(_navRoot, 0.45f, "Bot");
-            if (old.valid) old.Remove();
+            NavBaker.Release(old);
         }
     }
 }

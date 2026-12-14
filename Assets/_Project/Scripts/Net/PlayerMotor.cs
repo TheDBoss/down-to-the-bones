@@ -97,6 +97,7 @@ namespace Game.Net
         private int _slowTicksLeft;
         private PlayerMagic _magic;
         private MoveInput _lastTickedInput;
+        private readonly System.Collections.Generic.List<Vector3> _bodies = new();
 
         // Só no dono: mira mantida quando o mouse não dá um ponto válido, e cliques/teclas acumulados entre ticks.
         private Vector2 _ownerAim;
@@ -124,6 +125,8 @@ namespace Game.Net
         /// <summary>Escudo erguido (vale em todos os clientes, pois o input é encaminhado).</summary>
         public bool IsBlocking => _blocking && !_dead;
         public bool IsDead => _dead;
+        /// <summary>Esquivando agora (animação).</summary>
+        public bool IsDodging => _dodgeTicksLeft > 0;
         /// <summary>Recarga restante da esquiva, em segundos (para HUD no futuro).</summary>
         public float DodgeCooldownSeconds => _dodgeCooldownTicks * (float)TimeManager.TickDelta;
 
@@ -413,7 +416,13 @@ namespace Game.Net
 
             Vector3 velocity = horizontal;
             velocity.y = _verticalVelocity;
-            _controller.Move(velocity * delta);
+            Vector3 step = velocity * delta;
+            // Esqueletos vivos são sólidos para o jogador (sem colisor físico, ver BodyRules).
+            _bodies.Clear();
+            foreach (Monster m in Monster.All)
+                if (m != null && !m.IsDead) _bodies.Add(m.transform.position);
+            if (_bodies.Count > 0) step = BodyRules.Clip(transform.position, step, _bodies, BodyRules.ContactDistance);
+            _controller.Move(step);
         }
 
         /// <summary>

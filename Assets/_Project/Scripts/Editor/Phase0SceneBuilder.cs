@@ -57,6 +57,10 @@ namespace Game.Editor
             SetProperty(runHud, "_loot", p => p.objectReferenceValue = RunPrefabBuilder.LoadOrCreateLoot());
             SetProperty(runHud, "_match", p => p.objectReferenceValue = RunPrefabBuilder.LoadOrCreateMatch());
             go.AddComponent<TuningPanel>();
+            go.AddComponent<MainMenu>();
+            go.AddComponent<FloorEventView>();
+            var feel = go.AddComponent<CombatFeel>();
+            SetProperty(feel, "_particleMaterial", p => p.objectReferenceValue = RunPrefabBuilder.SparkMaterial());
         }
 
         private static CombatSettings LoadOrCreateCombatSettings()
@@ -140,6 +144,7 @@ namespace Game.Editor
             var motor = root.GetComponent<PlayerMotor>();
             SetProperty(motor, "_combat", p => p.objectReferenceValue = LoadOrCreateCombatSettings());
             var health = root.AddComponent<PlayerHealth>();
+            if (model != null) AnimationBuilder.Attach(visual, root.AddComponent<CharacterAnimation>(), motor, health, null); // animações KayKit
 
             // Magia (tarefa 7): mana e magias, números no asset de dados.
             var magic = root.AddComponent<PlayerMagic>();

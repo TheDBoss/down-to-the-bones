@@ -15,17 +15,27 @@ MonoBehaviour:
   Rooms:
   - Id: entrance
     Prefab: {fileID: 9006991391237464144, guid: 07936c0d9e29ade40a29154c35c8398c, type: 3}
+  - Id: entrance_b
+    Prefab: {fileID: 2623275067164398167, guid: 12f6659b291ff4d43a83f968b8073296, type: 3}
   - Id: combat_a
     Prefab: {fileID: 2501306799093979580, guid: 40e916a0fd06e624d913149db3c60921, type: 3}
   - Id: combat_b
     Prefab: {fileID: 3244613680247579295, guid: 94c8aef2aea8141489ff4ef5703d145f, type: 3}
+  - Id: combat_c
+    Prefab: {fileID: 1157012790469429147, guid: e4195ae0d15dce34583c4e49ae536409, type: 3}
   - Id: trap_a
     Prefab: {fileID: 6279953484658452738, guid: 44eaac8528c1c0a48959d68201939bed, type: 3}
   - Id: trap_b
     Prefab: {fileID: 7211958585149522958, guid: 82140f06e425fa944acce2b604d8df06, type: 3}
+  - Id: trap_c
+    Prefab: {fileID: 3237917042628968605, guid: 96e545b975174214c9f7c6407ba51a4d, type: 3}
   - Id: treasure
     Prefab: {fileID: 1772539947958185912, guid: dce39fa396fef404cbace1d2d988f08b, type: 3}
+  - Id: treasure_b
+    Prefab: {fileID: 6621195782056872815, guid: c336705293da0714683e0c9d0ac5d342, type: 3}
   - Id: exit
     Prefab: {fileID: 8837100584905576831, guid: 6fb716665ac9a8a419251378e095e7ab, type: 3}
+  - Id: exit_b
+    Prefab: {fileID: 6084656915637841496, guid: c78483033037e8348b0838e7c59d831b, type: 3}
   CorridorNorthSouth: {fileID: 8576479938570938892, guid: 9a2ec80cac9c3aa4a86fc0f3182c4847, type: 3}
   CorridorEastWest: {fileID: 3394970194872907467, guid: e38420fde7bbb0746a9ad88c7c8644a1, type: 3}

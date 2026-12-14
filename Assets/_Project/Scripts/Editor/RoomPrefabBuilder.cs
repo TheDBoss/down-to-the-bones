@@ -98,6 +98,11 @@ namespace Game.Editor
                 case "trap_b": FillTrap(content, t, new Vector2Int(4, 0), 270f); break;
                 case "treasure": FillTreasure(content, w, h); break;
                 case "exit": FillExit(content, w, h); break;
+                case "entrance_b": FillEntranceB(content, w, h); break;
+                case "combat_c": FillCombatC(content); break;
+                case "trap_c": FillTrap(content, t, new Vector2Int(2, 2), 225f); break;
+                case "treasure_b": FillTreasureB(content, w, h); break;
+                case "exit_b": FillExitB(content, w, h); break;
             }
             return root;
         }
@@ -141,6 +146,7 @@ namespace Game.Editor
         {
             "trap_a" => (x == 0 && y == 1) || (x == 1 && y == 3),
             "trap_b" => (x == 1 && y == 1) || (x == 3 && y == 0),
+            "trap_c" => (x == 1 && y == 1) || (x == 0 && y == 2) || (x == 2 && y == 0),
             _ => false,
         };
 
@@ -161,6 +167,53 @@ namespace Game.Editor
             Marker(c, MarkerKind.Chest, center);
             Piece("coin_stack_large", c, center + new Vector3(-2f, 0f, 1f), 0f, Vector3.one);
             Piece("coin_stack_medium", c, center + new Vector3(2f, 0f, -1f), 0f, Vector3.one);
+        }
+
+        // ---------- Variações (noite de 14/12) ----------
+
+        private static void FillEntranceB(Transform c, float w, float h)
+        {
+            // 16 x 12 m: acampamento com mesa e barris; quatro pontos de entrada.
+            Vector3 center = new Vector3(w / 2f, 0.1f, h / 2f);
+            foreach (Vector3 o in new[] { new Vector3(-3f, 0f, -1.5f), new Vector3(3f, 0f, -1.5f), new Vector3(-3f, 0f, 1.5f), new Vector3(3f, 0f, 1.5f) })
+                Marker(c, MarkerKind.PlayerSpawn, center + o);
+            Obstacle(c, "table_long_decorated_A", new Vector3(w / 2f, 0f, h / 2f), new Vector3(1.4f, 1.1f, 3.2f), 90f);
+            Obstacle(c, "barrel_large", new Vector3(1.5f, 0f, h - 1.5f), new Vector3(1.6f, 2f, 1.6f));
+            Obstacle(c, "keg", new Vector3(w - 1.5f, 0f, 1.5f), new Vector3(1.4f, 1.4f, 1.4f));
+        }
+
+        private static void FillCombatC(Transform c)
+        {
+            // 16 x 20 m: duas fileiras de colunas e escombros; esqueletos nos quatro cantos.
+            foreach (float z in new[] { 5f, 10f, 15f })
+            {
+                Obstacle(c, "pillar_decorated", new Vector3(4f, 0f, z), new Vector3(1.5f, WallHeight, 1.5f));
+                Obstacle(c, "pillar_decorated", new Vector3(12f, 0f, z), new Vector3(1.5f, WallHeight, 1.5f));
+            }
+            Obstacle(c, "rubble_large", new Vector3(8f, 0f, 12.5f), new Vector3(2f, 1f, 2f));
+            Obstacle(c, "box_stacked", new Vector3(1.8f, 0f, 10f), new Vector3(1.6f, 2f, 1.6f));
+            foreach (Vector3 p in new[] { new Vector3(2f, 0.1f, 2f), new Vector3(14f, 0.1f, 2f), new Vector3(2f, 0.1f, 18f), new Vector3(14f, 0.1f, 18f) })
+                Marker(c, MarkerKind.MonsterSpawn, p);
+        }
+
+        private static void FillTreasureB(Transform c, float w, float h)
+        {
+            // 16 x 12 m: baú de ouro no fundo, estantes e moedas.
+            Vector3 chest = new Vector3(w / 2f - 2f, 0f, h - 3f);
+            Obstacle(c, "chest_gold", chest, new Vector3(1.7f, 1.3f, 1.45f), 180f);
+            Marker(c, MarkerKind.Chest, chest);
+            Obstacle(c, "shelf_large", new Vector3(2f, 0f, h - 1f), new Vector3(3f, 3f, 1f));
+            Piece("coin_stack_large", c, chest + new Vector3(2f, 0f, 0.5f), 0f, Vector3.one);
+            Piece("coin_stack_medium", c, new Vector3(3f, 0f, 3f), 0f, Vector3.one);
+            Piece("sword_shield_gold", c, new Vector3(w - 2f, 0f, 2.5f), 30f, Vector3.one);
+        }
+
+        private static void FillExitB(Transform c, float w, float h)
+        {
+            // 16 x 16 m: portal no meio, cercado por quatro colunas.
+            FillExit(c, w, h);
+            foreach (Vector3 p in new[] { new Vector3(4f, 0, 4f), new Vector3(12f, 0, 4f), new Vector3(4f, 0, 12f), new Vector3(12f, 0, 12f) })
+                Obstacle(c, "column", p, new Vector3(1.2f, WallHeight, 1.2f));
         }
 
         private static void FillExit(Transform c, float w, float h)

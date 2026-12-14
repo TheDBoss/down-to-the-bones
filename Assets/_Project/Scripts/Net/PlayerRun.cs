@@ -52,6 +52,13 @@ namespace Game.Net
         private readonly SyncVar<RunStatus> _status = new(RunStatus.Playing);
         private readonly SyncVar<float> _progress = new(0f);
         private readonly SyncVar<int> _extractedValue = new(0);
+        private readonly SyncVar<string> _playerName = new("");
+
+        /// <summary>Nome escolhido no menu (ou -name). Vazio até o dono mandar.</summary>
+        public string PlayerName => string.IsNullOrEmpty(_playerName.Value) ? $"Jogador {OwnerId + 1}" : _playerName.Value;
+
+        /// <summary>Nome que este cliente vai mandar ao entrar (menu, PlayerPrefs ou -name).</summary>
+        public static string ChosenName;
 
         private PlayerHealth _health;
         private readonly Inventory _inventory = new();
@@ -115,8 +122,17 @@ namespace Game.Net
 
         public override void OnStartClient()
         {
-            if (IsOwner) Local = this;
+            if (IsOwner)
+            {
+                Local = this;
+                string chosen = ChosenName;
+                if (string.IsNullOrWhiteSpace(chosen)) chosen = BotMode ? $"Bot {OwnerId + 1}" : null;
+                if (!string.IsNullOrWhiteSpace(chosen)) ServerSetName(chosen);
+            }
         }
+
+        [ServerRpc]
+        private void ServerSetName(string name) => _playerName.Value = Game.Shared.NameRules.Clean(name);
 
         private void Update()
         {
