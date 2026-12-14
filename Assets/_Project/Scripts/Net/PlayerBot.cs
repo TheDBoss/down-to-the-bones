@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using Game.Shared;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace Game.Net
+{
+    /// <summary>
+    /// Bot do teste automático (-botmove), roda no cliente dono e só gera input, como um jogador.
+    /// Anda pelo NavMesh (montado só neste cliente de teste) e faz uma partida inteira:
+    /// luta na sala de Combate, pega itens e a chave, abre a porta e os baús.
+    /// O dono ímpar morre nos espinhos com loot. O par pega a mochila e extrai, saindo do portal no meio uma vez
+    /// (interrupção). Depois o ímpar renasce e extrai. No recomeço da partida os dois param.
+    /// </summary>
+    public class PlayerBot
+    {
+        private readonly PlayerMotor _motor;
+        private readonly PlayerHealth _health;
+        private readonly PlayerRun _run;
+        private readonly bool _staff;
+        private readonly float _startTime;
+
+        private static NavMeshDataInstance _nav;
+        private static GameObject _navRoot;
+        private static bool _navDoorOpen;
+
+        private readonly NavMeshPath _path = new();
+        private readonly List<Vector3> _corners = new();
+        private int _corner;
+        private Vector3 _pathGoal = new(float.MaxValue, 0f, 0f);
+        private float _repathAt;
+
+        private Vector2 _aim = Vector2.up;
+        private bool _diedOnce;
+        private bool _spikeDeath;
+        private bool _sawOtherDie;
+        private bool _interrupted;
+        private float _leavePortalUntil;
+        private int _match;
+        private float _stoppedAt = -1f;
+        private string _goal = "";
+
+        private Monster _fightTarget;
+        private float _fightCheckAt;
+
+        public PlayerBot(PlayerMotor motor)
+        {
+            _motor = motor;
+            _health = motor.GetComponent<PlayerHealth>();
+            _run = motor.GetComponent<PlayerRun>();
+            _staff = motor.OwnerId % 2 == 0;
+            _startTime = Time.time;
+        }
+
+        public PlayerMotor.MoveInput Next(uint tick)
+        {
+            var input = new PlayerMotor.MoveInput { Aim = _aim };
+            if (_run == null || DungeonRuntime.Root == null) return input;
+            EnsureNav();
+
+            RunState state = RunState.Instance;
+            if (state != null)
+            {
+                if (_match == 0) _match = state.Match;
+                if (state.Match > _match && _stoppedAt < 0f)
+                {
+                    _stoppedAt = Time.time;
+                    Debug.Log($"[Bot] dono={_motor.OwnerId} partida nova={state.Match} mochila={LootRules.Describe(_run.Counts())} " +
+                              $"pos={_motor.transform.position.x:F1},{_motor.transform.position.z:F1}; parando");
+                }
+            }
+            if (_stoppedAt >= 0f) return input;
+
+            input.WeaponRequest = (byte)(tick % 150 == 0 ? (_staff ? 2 : 1) : 0);
+            foreach (PlayerHealth p in PlayerHealth.All)
+                if (p != null && p != _health && p.IsDead && p.Run != null && Time.time - _startTime > 20f && HasBackpackOrLater()) _sawOtherDie = true;
+
+            if (_health.IsDead)
+            {
+                if (!_diedOnce) Debug.Log($"[Bot] dono={_motor.OwnerId} morreu ({_goal})");
+                if (_goal == "espinhos") _spikeDeath = true;
+                _diedOnce = true;
+                return input;
+            }
+            if (_run.IsOut) return input;
+
+            Vector3 pos = _motor.transform.position;
+
+            // 1. Esqueleto perto e alcançável: luta.
+            Monster monster = FightTarget(pos);
+            if (monster != null)
+            {
+                SetGoal("lutar");
+                Fight(monster, pos, tick, ref input);
+                return input;
+            }
+
+            // 2. Itens soltos no chão: passa por cima.
+            LootDrop item = NearestDrop(pos, false, 30f);
+            if (item != null)
+            {
+                SetGoal("pegar item");
+                GoTo(item.transform.position, pos, ref input, 0.2f);
+                return input;
+            }
+
+            bool keyKnown = RunFloor.DoorOpen;
+            foreach (LootDrop d in LootDrop.All) keyKnown |= d != null && !d.IsBackpack && d.Item == ItemId.Key;
+            foreach (PlayerRun r in PlayerRun.All) keyKnown |= r != null && r.HasKey;
+
+            // 3. Chave na mochila: abre a porta do Tesouro.
+            if (_run.HasKey && RunFloor.HasDoor && !RunFloor.DoorOpen)
+            {
+                SetGoal("porta");
+                if (GoTo(RunFloor.DoorOutside, pos, ref input, 0.4f) || Near(InteractKind.Door, pos)) Interact(ref input);
+                return input;
+            }
+
+            // 4. Sem chave ainda: vai para a sala de Combate e espera as ondas.
+            if (!keyKnown)
+            {
+                SetGoal("sala de combate");
+                GoTo(RoomCenter(RoomType.Combat), pos, ref input, 1.5f);
+                return input;
+            }
+
+            // 5. Baús.
+            int chest = PickChest(pos);
+            if (chest >= 0)
+            {
+                SetGoal(RunFloor.Chests[chest].Treasure ? "bau do tesouro" : "bau comum");
+                Vector3 c = RunFloor.Chests[chest].Position;
+                Vector3 side = RunFloor.Flat(pos - c);
+                Vector3 stand = RunFloor.Flat(c) + (side.sqrMagnitude > 0.01f ? side.normalized : Vector3.back) * 1.6f;
+                if (Near(InteractKind.Chest, pos)) Interact(ref input);
+                else GoTo(stand, pos, ref input, 0.3f);
+                return input;
+            }
+
+            // 6. Ímpar: morre nos espinhos com loot (teste da mochila).
+            if (!_staff && !_spikeDeath && LootRules.Value(_run.Counts(), LootSettings.Defaults) > 0 &&
+                RunFloor.Plates.Count > 0)
+            {
+                SetGoal("espinhos");
+                GoTo(RunFloor.Flat(RunFloor.Plates[0].transform.position), pos, ref input, 0.3f);
+                return input;
+            }
+
+            // 7. Par: pega a mochila de quem morreu.
+            LootDrop backpack = NearestDrop(pos, true, 200f);
+            if (_staff && backpack != null)
+            {
+                SetGoal("mochila");
+                if (Near(InteractKind.Backpack, pos)) Interact(ref input);
+                else GoTo(backpack.transform.position, pos, ref input, 0.3f);
+                return input;
+            }
+
+            // 8. Extração. O par espera o outro morrer e a mochila ser pega (ou 4 min).
+            bool ready = _staff ? (_sawOtherDie && backpack == null) || Time.time - _startTime > 240f : _spikeDeath;
+            if (!ready || !RunFloor.HasPortal)
+            {
+                SetGoal("esperar");
+                return input;
+            }
+
+            if (Time.time < _leavePortalUntil)
+            {
+                // Sai do portal no meio da canalização (teste de interrupção).
+                SetGoal("sair do portal");
+                Vector3 away = RunFloor.Flat(pos - RunFloor.Portal);
+                Vector3 dir = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right;
+                input.Move = new Vector2(dir.x, dir.z);
+                return input;
+            }
+            if (_staff && !_interrupted && _run.ExtractProgress > 0.4f)
+            {
+                _interrupted = true;
+                _leavePortalUntil = Time.time + 1.2f;
+                Debug.Log($"[Bot] dono={_motor.OwnerId} saindo do portal com {_run.ExtractProgress:P0}");
+            }
+            SetGoal("portal");
+            GoTo(RunFloor.Portal, pos, ref input, 0.4f);
+            return input;
+        }
+
+        /// <summary>O outro morreu com loot (há mochila no chão) ou já se passaram 90 s.</summary>
+        private bool HasBackpackOrLater() => NearestDrop(_motor.transform.position, true, 500f) != null || Time.time - _startTime > 150f;
+
+        private void SetGoal(string goal)
+        {
+            if (goal == _goal) return;
+            _goal = goal;
+            Debug.Log($"[Bot] dono={_motor.OwnerId} objetivo={goal} pos={_motor.transform.position.x:F1},{_motor.transform.position.z:F1}");
+        }
+
+        private void Interact(ref PlayerMotor.MoveInput input)
+        {
+            input.Move = Vector2.zero;
+            _run.RequestInteract();
+        }
+
+        private bool Near(InteractKind kind, Vector3 pos) =>
+            PlayerRun.FindTarget(pos, _run.HasKey, MatchSettings.Defaults.InteractRange - 0.3f, out InteractTarget t) && t.Kind == kind;
+
+        private int PickChest(Vector3 pos)
+        {
+            int best = -1;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < RunFloor.Chests.Count; i++)
+            {
+                if (RunFloor.IsChestOpened(i)) continue;
+                RunFloor.Chest c = RunFloor.Chests[i];
+                if (c.Treasure && !RunFloor.DoorOpen) continue;
+                // Cada bot prefere um: o par o do Tesouro, o ímpar o da sala de Armadilhas.
+                float score = (RunFloor.Flat(c.Position) - RunFloor.Flat(pos)).magnitude + (c.Treasure == _staff ? 0f : 40f);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        private static LootDrop NearestDrop(Vector3 pos, bool backpack, float maxDistance)
+        {
+            LootDrop best = null;
+            float bestD = maxDistance;
+            foreach (LootDrop d in LootDrop.All)
+            {
+                if (d == null || d.IsBackpack != backpack) continue;
+                float dist = (RunFloor.Flat(d.transform.position) - RunFloor.Flat(pos)).magnitude;
+                if (dist < bestD)
+                {
+                    bestD = dist;
+                    best = d;
+                }
+            }
+            return best;
+        }
+
+        private static Vector3 RoomCenter(RoomType type)
+        {
+            DungeonLayout layout = DungeonRuntime.Current;
+            PlacedRoom r = layout.Rooms[layout.IndexOf(type)];
+            Vector3 c = new((r.X + r.Template.Width / 2f) * RoomCatalog.CellSize, 0f, (r.Y + r.Template.Height / 2f) * RoomCatalog.CellSize);
+            if (NavMesh.SamplePosition(c, out NavMeshHit hit, 4f, NavMesh.AllAreas)) c = hit.position;
+            return c;
+        }
+
+        // ---------- Luta ----------
+
+        private Monster FightTarget(Vector3 pos)
+        {
+            if (Time.time < _fightCheckAt && (_fightTarget == null || !_fightTarget.IsDead)) return _fightTarget;
+            _fightCheckAt = Time.time + 0.4f;
+            _fightTarget = null;
+            float best = 9f;
+            foreach (Monster m in Monster.All)
+            {
+                if (m == null || m.IsDead) continue;
+                float d = (RunFloor.Flat(m.transform.position) - RunFloor.Flat(pos)).magnitude;
+                if (d >= best) continue;
+                // Só luta com quem dá para alcançar andando (não o do Tesouro atrás da porta trancada).
+                if (!NavMesh.CalculatePath(Sample(pos), Sample(m.transform.position), NavMesh.AllAreas, _path) ||
+                    _path.status != NavMeshPathStatus.PathComplete) continue;
+                best = d;
+                _fightTarget = m;
+            }
+            _pathGoal = new Vector3(float.MaxValue, 0f, 0f); // o caminho de antes foi sobrescrito
+            return _fightTarget;
+        }
+
+        private void Fight(Monster target, Vector3 pos, uint tick, ref PlayerMotor.MoveInput input)
+        {
+            Vector3 to = RunFloor.Flat(target.transform.position - pos);
+            float distance = to.magnitude;
+            Vector3 dir = distance > 1e-3f ? to / distance : _motor.transform.forward;
+            _aim = new Vector2(dir.x, dir.z);
+            input.Aim = _aim;
+            input.AimDistance = distance;
+
+            if (_staff)
+            {
+                if (distance > 7f) GoTo(target.transform.position, pos, ref input, 6f);
+                else if (distance < 4.5f) input.Move = -_aim;
+                input.Aim = _aim;
+                input.Attack = tick % 3 == 0;
+                if (tick % 20 == 0) input.Spell = (Spell)(1 + (tick / 20) % 3);
+            }
+            else
+            {
+                input.Block = target.IsWindingUp && distance < 3.5f;
+                if (distance > 1.4f && !input.Block) GoTo(target.transform.position, pos, ref input, 1.2f);
+                input.Aim = _aim;
+                input.Attack = !input.Block && distance < 2.2f && tick % 5 == 0;
+            }
+        }
+
+        // ---------- Caminho ----------
+
+        /// <summary>Anda pelo NavMesh até <paramref name="goal"/>. Verdadeiro quando chegou.</summary>
+        private bool GoTo(Vector3 goal, Vector3 pos, ref PlayerMotor.MoveInput input, float stopDistance)
+        {
+            goal = RunFloor.Flat(goal);
+            Vector3 flatPos = RunFloor.Flat(pos);
+            if ((flatPos - goal).magnitude <= stopDistance) return true;
+
+            if ((goal - _pathGoal).sqrMagnitude > 0.25f || Time.time >= _repathAt)
+            {
+                _pathGoal = goal;
+                _repathAt = Time.time + 1f;
+                _corners.Clear();
+                _corner = 0;
+                if (NavMesh.CalculatePath(Sample(pos), Sample(goal), NavMesh.AllAreas, _path) && _path.corners.Length > 0)
+                {
+                    _corners.AddRange(_path.corners);
+                    _corner = 1;
+                }
+            }
+
+            Vector3 next = goal;
+            while (_corner < _corners.Count && (RunFloor.Flat(_corners[_corner]) - flatPos).magnitude < 0.35f) _corner++;
+            if (_corner < _corners.Count) next = RunFloor.Flat(_corners[_corner]);
+            Vector3 to = next - flatPos;
+            if (to.sqrMagnitude < 1e-4f) return false;
+            Vector3 dir = to.normalized;
+            input.Move = new Vector2(dir.x, dir.z);
+            _aim = input.Move;
+            input.Aim = _aim;
+            return false;
+        }
+
+        private static Vector3 Sample(Vector3 p) =>
+            NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas) ? hit.position : p;
+
+        /// <summary>NavMesh só para o bot neste cliente de teste; refeito quando o andar muda ou a porta abre.</summary>
+        private static void EnsureNav()
+        {
+            if (_navRoot == DungeonRuntime.Root && _navDoorOpen == RunFloor.DoorOpen && _nav.valid) return;
+            NavMeshDataInstance old = _nav;
+            _navRoot = DungeonRuntime.Root;
+            _navDoorOpen = RunFloor.DoorOpen;
+            _nav = NavBaker.Bake(_navRoot, 0.45f, "Bot");
+            if (old.valid) old.Remove();
+        }
+    }
+}

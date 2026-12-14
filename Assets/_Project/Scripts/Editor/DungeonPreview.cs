@@ -202,6 +202,68 @@ namespace Game.Editor
             Debug.Log($"[Captura] esqueletos seed={seed} -> {path}");
         }
 
+        /// <summary>
+        /// Captura da sala de Saída: jogador no portal, itens no chão e a mochila de um jogador morto.
+        /// Linha de comando: -executeMethod Game.Editor.DungeonPreview.CaptureExtraction [-seed N]
+        /// </summary>
+        [MenuItem("Down to the Bones/Fase 0/Capturar extração (Docs/img)")]
+        public static void CaptureExtraction()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-seed");
+            int seed = i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int s) ? s : 42;
+
+            var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var sun = new GameObject("Sol").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            MoodBuilder.ApplyLighting(sun);
+            MoodBuilder.CreateVolume();
+
+            DungeonLayout layout = DungeonGenerator.Generate(seed);
+            GameObject root = DungeonAssembler.Build(layout, library);
+            Vector3 portal = DungeonAssembler.Markers(root, MarkerKind.ExtractionPortal)[0].transform.position;
+            portal.y = 0f;
+
+            var heroModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx");
+            var hero = (GameObject)PrefabUtility.InstantiatePrefab(heroModel);
+            hero.transform.SetPositionAndRotation(portal, Quaternion.Euler(0f, 200f, 0f));
+            var torch = new GameObject("Tocha").AddComponent<Light>();
+            torch.transform.SetParent(hero.transform, false);
+            torch.transform.localPosition = PlayerTorch.LocalOffset;
+            PlayerTorch.Configure(torch, settings, true);
+
+            var drop = AssetDatabase.LoadAssetAtPath<GameObject>(RunPrefabBuilder.Folder + "/LootDrop.prefab");
+            string[] shown = { "Ouro", "Cristal", "Ferro", "Osso", "Chave", "Mochila" };
+            Vector3[] offsets =
+            {
+                new(-2.2f, 0f, -1.2f), new(-1.4f, 0f, -2.2f), new(2.3f, 0f, -1.6f), new(1.6f, 0f, -2.6f), new(-2.8f, 0f, 0.6f), new(3.2f, 0f, 1.2f),
+            };
+            for (int k = 0; k < shown.Length; k++)
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(drop);
+                go.transform.position = portal + offsets[k];
+                foreach (Transform child in go.transform) child.gameObject.SetActive(child.name == shown[k]);
+            }
+
+            var camGo = new GameObject("Camera");
+            var cam = camGo.AddComponent<Camera>();
+            MoodBuilder.SetupCamera(cam);
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 200f;
+            Quaternion rot = Quaternion.Euler(settings.Pitch, settings.Yaw, 0f);
+            camGo.transform.SetPositionAndRotation(portal + Vector3.up - rot * Vector3.forward * (settings.Distance * 0.8f), rot);
+
+            string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img"));
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "extracao.png");
+            Render(cam, path);
+            Debug.Log($"[Captura] extracao seed={seed} -> {path}");
+        }
+
         private static GameObject Place(GameObject prefab, Vector3 position, Vector3 lookAt)
         {
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);

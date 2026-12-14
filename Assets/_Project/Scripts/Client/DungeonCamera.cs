@@ -68,6 +68,7 @@ namespace Game.Client
             Apply(s);
             if (_target == null) return;
             transform.position = Vector3.SmoothDamp(transform.position, DesiredPosition(s), ref _velocity, s.SmoothTime);
+            _target = Follow();
         }
 
         private void Apply(CameraSettings s)
@@ -79,6 +80,19 @@ namespace Game.Client
             // WASD segue a tela: o input é convertido com este giro antes de ir para o servidor.
             IsoMath.ViewYaw = s.Yaw;
             RenderSettings.ambientLight = new Color(0.75f, 0.85f, 1f) * s.Ambient;
+        }
+
+        /// <summary>
+        /// Espectador: quem extraiu passa a seguir um jogador que ainda está no andar. Sem ninguém, fica no portal.
+        /// </summary>
+        private Transform Follow()
+        {
+            Transform local = LocalPlayer.Current;
+            PlayerRun mine = PlayerRun.Local;
+            if (local == null || mine == null || !mine.IsExtracted) return local;
+            foreach (PlayerRun other in PlayerRun.All)
+                if (other != null && other != mine && !other.IsOut) return other.transform;
+            return local;
         }
 
         /// <summary>Mira um pouco acima dos pés (altura do peito), para o personagem ficar no centro da tela.</summary>

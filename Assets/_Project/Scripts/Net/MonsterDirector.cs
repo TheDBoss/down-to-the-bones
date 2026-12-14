@@ -14,6 +14,8 @@ namespace Game.Net
     /// </summary>
     public class MonsterDirector : MonoBehaviour
     {
+        public static MonsterDirector Instance { get; private set; }
+
         private Monster _warriorPrefab;
         private Monster _archerPrefab;
         private MonsterSettings _settings;
@@ -23,6 +25,7 @@ namespace Game.Net
         private int _combatRoom = -1;
         private readonly List<Vector3> _combatSpawns = new();
         private readonly List<Monster> _wave1 = new();
+        private readonly List<Monster> _wave2 = new();
         private int _wave;
         private float _wave1Time;
         private float _nextCheck;
@@ -34,6 +37,7 @@ namespace Game.Net
             director._warriorPrefab = warrior;
             director._archerPrefab = archer;
             director._settings = settings != null ? settings : MonsterSettings.Defaults;
+            Instance = director;
             return director;
         }
 
@@ -53,30 +57,45 @@ namespace Game.Net
 
         private bool _looseSpawned;
 
+        /// <summary>A onda 2 já nasceu e todos os seus esqueletos morreram.</summary>
+        public bool Wave2Cleared
+        {
+            get
+            {
+                if (_wave < 2 || _wave2.Count == 0) return false;
+                foreach (Monster m in _wave2)
+                    if (m != null && !m.IsDead) return false;
+                return true;
+            }
+        }
+
+        /// <summary>Remonta o NavMesh (porta do Tesouro aberta).</summary>
+        public void Rebake()
+        {
+            if (_root != null) BakeNavMesh(_root);
+        }
+
+        /// <summary>Fim da partida: tira os esqueletos da rede e o NavMesh.</summary>
+        public void Shutdown()
+        {
+            foreach (Monster m in Monster.All.ToArray())
+                if (m != null && m.NetworkObject != null && m.NetworkObject.IsSpawned) m.NetworkObject.Despawn();
+            _layout = null;
+            if (Instance == this) Instance = null;
+            Destroy(this);
+        }
+
         private void BakeNavMesh(GameObject root)
         {
-            var timer = Stopwatch.StartNew();
-            var sources = new List<NavMeshBuildSource>();
-            var bounds = new Bounds(root.transform.position, Vector3.zero);
-            foreach (Collider c in root.GetComponentsInChildren<Collider>()) bounds.Encapsulate(c.bounds);
-            bounds.Expand(2f);
-            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0,
-                new List<NavMeshBuildMarkup>(), sources);
-            // Só a geometria do andar (jogadores e monstros não entram no bake).
-            sources.RemoveAll(s => s.component != null && !s.component.transform.IsChildOf(root.transform));
-
-            NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
-            settings.agentRadius = 0.4f;
-            settings.agentHeight = 2f;
-            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
-            if (_navMesh.valid) _navMesh.Remove();
-            _navMesh = NavMesh.AddNavMeshData(data);
-            Debug.Log($"[Monstro] NavMesh montado: {sources.Count} colisores em {timer.ElapsedMilliseconds} ms");
+            NavMeshDataInstance old = _navMesh;
+            _navMesh = NavBaker.Bake(root, 0.4f, "Monstro");
+            if (old.valid) old.Remove(); // o novo entra antes de tirar o velho: agentes não ficam sem chão
         }
 
         private void OnDestroy()
         {
             if (_navMesh.valid) _navMesh.Remove();
+            if (Instance == this) Instance = null;
         }
 
         private void Update()
@@ -111,7 +130,7 @@ namespace Game.Net
             RectInt rect = _layout.Rooms[room].Rect;
             foreach (PlayerHealth p in PlayerHealth.All)
             {
-                if (p == null || p.IsDead) continue;
+                if (p == null || p.IsOut) continue;
                 if (rect.Contains(RoomCatalog.WorldToCell(p.transform.position))) return true;
             }
             return false;
@@ -127,7 +146,9 @@ namespace Game.Net
             {
                 Vector3 pos = _combatSpawns.Count > 0 ? _combatSpawns[i % _combatSpawns.Count] : RoomCenter(_combatRoom);
                 Monster m = Spawn(kinds[i], pos);
-                if (wave == 1 && m != null) _wave1.Add(m);
+                if (m == null) continue;
+                if (wave == 1) _wave1.Add(m);
+                else _wave2.Add(m);
             }
         }
 
@@ -155,6 +176,32 @@ namespace Game.Net
             Monster m = Instantiate(prefab, position, Quaternion.Euler(0f, 180f, 0f));
             InstanceFinder.ServerManager.Spawn(m.gameObject);
             return m;
+        }
+    }
+
+
+    /// <summary>Monta um NavMesh só com a geometria do andar (servidor para os monstros; bots de teste também).</summary>
+    public static class NavBaker
+    {
+        public static NavMeshDataInstance Bake(GameObject root, float agentRadius, string logTag)
+        {
+            var timer = Stopwatch.StartNew();
+            var sources = new List<NavMeshBuildSource>();
+            var bounds = new Bounds(root.transform.position, Vector3.zero);
+            foreach (Collider c in root.GetComponentsInChildren<Collider>()) bounds.Encapsulate(c.bounds);
+            bounds.Expand(2f);
+            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0,
+                new List<NavMeshBuildMarkup>(), sources);
+            // Só a geometria do andar (jogadores e monstros não entram no bake).
+            sources.RemoveAll(s => s.component != null && !s.component.transform.IsChildOf(root.transform));
+
+            NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
+            settings.agentRadius = agentRadius;
+            settings.agentHeight = 2f;
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+            NavMeshDataInstance instance = NavMesh.AddNavMeshData(data);
+            Debug.Log($"[{logTag}] NavMesh montado: {sources.Count} colisores em {timer.ElapsedMilliseconds} ms");
+            return instance;
         }
     }
 }

@@ -48,6 +48,8 @@ namespace Game.Net
         public event Action<int, int> HealthChanged;
         public event Action<bool> WindupChanged;
         public event Action Died;
+        /// <summary>Um monstro morreu (só no servidor): loot e chave.</summary>
+        public static event Action<Monster> ServerDied;
 
         // ---------- Só servidor ----------
         private NavMeshAgent _agent;
@@ -216,7 +218,7 @@ namespace Game.Net
             var points = new List<Vector3>();
             foreach (PlayerHealth p in PlayerHealth.All)
             {
-                if (p == null || p.IsDead) continue;
+                if (p == null || p.IsOut) continue;
                 alive.Add(p);
                 points.Add(p.transform.position);
             }
@@ -316,7 +318,7 @@ namespace Game.Net
             _health.Value = CombatRules.ApplyDamage(_health.Value, damage);
             Debug.Log($"[Combate] dano atacante={Combatants.Name(attacker)} vitima={LogName} arma={source} dano={damage} vida={_health.Value}");
 
-            if (attacker is PlayerHealth player && !player.IsDead)
+            if (attacker is PlayerHealth player && !player.IsOut)
             {
                 _target = player;
                 _lastSeen = Time.time;
@@ -329,6 +331,7 @@ namespace Game.Net
             _state = MonsterState.Dead;
             if (_agent != null) _agent.enabled = false;
             Debug.Log($"[Combate] morte atacante={Combatants.Name(attacker)} vitima={LogName} arma={source}");
+            ServerDied?.Invoke(this);
             StartCoroutine(DespawnLater());
         }
 

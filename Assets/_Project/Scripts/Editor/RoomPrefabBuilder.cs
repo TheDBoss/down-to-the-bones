@@ -63,8 +63,7 @@ namespace Game.Editor
             Transform floor = Child(root.transform, "Chao");
             for (int x = 0; x < t.Width; x++)
                 for (int y = 0; y < t.Height; y++)
-                    Piece(IsSpikeCell(t, x, y) ? "floor_tile_big_spikes" : "floor_tile_large", floor, CellLocal(x, y), 0f,
-                        IsSpikeCell(t, x, y) ? new Vector3(1f, 0.35f, 1f) : Vector3.one);
+                    if (!IsSpikeCell(t, x, y)) Piece("floor_tile_large", floor, CellLocal(x, y), 0f, Vector3.one); // espinhos: SpikePlate
             Box(floor, "Colisor", new Vector3(w / 2f, -0.1f, h / 2f), new Vector3(w, 0.2f, h));
 
             // Paredes e portas.
@@ -149,7 +148,7 @@ namespace Game.Editor
         {
             for (int x = 0; x < t.Width; x++)
                 for (int y = 0; y < t.Height; y++)
-                    if (IsSpikeCell(t, x, y)) Marker(c, MarkerKind.SpikeTrap, CellLocal(x, y) + Vector3.up * 0.1f);
+                    if (IsSpikeCell(t, x, y)) SpikeTrap(c, CellLocal(x, y));
             Vector3 chest = CellLocal(chestCell.x, chestCell.y);
             Obstacle(c, "chest", chest, new Vector3(1.7f, 1.3f, 1.45f), chestYaw);
             Marker(c, MarkerKind.Chest, chest);
@@ -384,6 +383,41 @@ namespace Game.Editor
             Transform tr = Child(parent, $"Marcador {kind}");
             tr.localPosition = pos;
             tr.gameObject.AddComponent<RoomMarker>().Kind = kind;
+        }
+
+        /// <summary>Placa de espinhos: piso com espinhos que sobem e descem (SpikePlate) e aviso vermelho no chão.</summary>
+        private static void SpikeTrap(Transform parent, Vector3 pos)
+        {
+            Transform tr = Child(parent, $"Marcador {MarkerKind.SpikeTrap}");
+            tr.localPosition = pos;
+            tr.gameObject.AddComponent<RoomMarker>().Kind = MarkerKind.SpikeTrap;
+            var plate = tr.gameObject.AddComponent<SpikePlate>();
+            plate.Spikes = Piece("floor_tile_big_spikes", tr, Vector3.zero, 0f, new Vector3(1f, 0.2f, 1f)).transform;
+
+            var warning = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.DestroyImmediate(warning.GetComponent<Collider>());
+            warning.name = "Aviso";
+            warning.transform.SetParent(tr, false);
+            warning.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            warning.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            warning.transform.localScale = new Vector3(Cell * 0.9f, Cell * 0.9f, 1f);
+            warning.GetComponent<MeshRenderer>().sharedMaterial = FlatMaterial("Assets/_Project/Art/Materials/SpikeWarning.mat", new Color(1f, 0.15f, 0.1f, 0.4f));
+            warning.SetActive(false);
+            plate.Warning = warning;
+        }
+
+        private static Material FlatMaterial(string path, Color color)
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                EnsureFolder(Path.GetDirectoryName(path));
+                material = new Material(Shader.Find("Sprites/Default"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.color = color;
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         private static Material PortalMaterial()

@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0450b14a8f912b646a97560d0f6a9ebc, type: 3}
+  m_Name: MatchSettings
+  m_EditorClassIdentifier: Game.Shared::Game.Shared.MatchSettings
+  InteractRange: 2.2
+  InteractTolerance: 0.5
+  PickupRadius: 1.5
+  SpikeDownSeconds: 1.5
+  SpikeWarningSeconds: 0.4
+  SpikeUpSeconds: 0.8
+  SpikeDamage: 20
+  ExtractSeconds: 5
+  PortalRadius: 1.6
+  MatchLimitSeconds: 900
+  RestartDelaySeconds: 10

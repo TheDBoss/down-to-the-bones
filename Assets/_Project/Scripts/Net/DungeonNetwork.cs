@@ -27,6 +27,13 @@ namespace Game.Net
         [SerializeField] private Monster _warriorPrefab;
         [SerializeField] private Monster _archerPrefab;
         [SerializeField] private MonsterSettings _monsterSettings;
+        [Header("Partida (tarefa 10)")]
+        [SerializeField] private LootSettings _lootSettings;
+        [SerializeField] private MatchSettings _matchSettings;
+        [SerializeField] private LootDrop _lootDropPrefab;
+        [SerializeField] private RunState _runStatePrefab;
+        [Tooltip("Porta trancada do Tesouro (visual e colisor, sem rede: o estado vem do RunState).")]
+        [SerializeField] private GameObject _doorPrefab;
 
         /// <summary>Seed em uso neste processo (-1 antes de montar).</summary>
         public static int CurrentSeed { get; private set; } = -1;
@@ -59,7 +66,19 @@ namespace Game.Net
                 ? forced
                 : new System.Random().Next(0, int.MaxValue);
 
+            RunDirector.Create(gameObject, this, _lootSettings, _matchSettings, _lootDropPrefab, _runStatePrefab);
+            ServerStartFloor(seed);
+        }
+
+        /// <summary>
+        /// Servidor: monta o andar da seed, põe os nascimentos na Entrada, avisa os clientes já conectados,
+        /// e começa monstros e partida. Usado no início e a cada recomeço.
+        /// </summary>
+        public void ServerStartFloor(int seed)
+        {
             Build(seed, true);
+            if (_nm.ServerManager.Clients.Count > 0)
+                _nm.ServerManager.Broadcast(new DungeonSeedBroadcast { Seed = seed });
 
             var spawner = _nm.GetComponent<PlayerSpawner>();
             var spawns = DungeonAssembler.Markers(DungeonRuntime.Root, MarkerKind.PlayerSpawn);
@@ -68,7 +87,11 @@ namespace Game.Net
 
             MonsterDirector.Create(gameObject, _warriorPrefab, _archerPrefab, _monsterSettings)
                 .Begin(DungeonRuntime.Current, DungeonRuntime.Root);
+            if (RunDirector.Instance != null) RunDirector.Instance.BeginFloor(seed);
         }
+
+        /// <summary>Andar montado neste processo (cliente de teste com -botmove usa para andar sozinho).</summary>
+        public static event Action<GameObject> FloorBuilt;
 
         private void OnClientAuthenticated(NetworkConnection conn, bool authenticated)
         {
@@ -92,6 +115,9 @@ namespace Game.Net
             }
             DungeonRuntime.Build(seed, _library);
             CurrentSeed = seed;
+            float tickDelta = _nm.TimeManager != null ? (float)_nm.TimeManager.TickDelta : 1f / 30f;
+            RunFloor.Setup(DungeonRuntime.Root, _doorPrefab, _matchSettings, tickDelta);
+            FloorBuilt?.Invoke(DungeonRuntime.Root);
             DungeonLayout layout = DungeonRuntime.Current;
             Debug.Log($"[Andar] seed={seed} hash={layout.Hash():X8} tentativas={layout.Attempts} servidor={asServer} salas={DungeonRuntime.Describe(layout)}");
         }

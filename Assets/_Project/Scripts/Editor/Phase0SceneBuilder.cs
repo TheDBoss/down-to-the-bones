@@ -53,6 +53,9 @@ namespace Game.Editor
             SetProperty(fx, "_frostMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "FrostCone.mat", new Color(0.4f, 0.8f, 1f, 0.45f)));
             SetProperty(fx, "_arrowMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Arrow.mat", new Color(0.9f, 0.85f, 0.7f, 1f)));
             go.AddComponent<CombatHud>();
+            var runHud = go.AddComponent<RunHud>();
+            SetProperty(runHud, "_loot", p => p.objectReferenceValue = RunPrefabBuilder.LoadOrCreateLoot());
+            SetProperty(runHud, "_match", p => p.objectReferenceValue = RunPrefabBuilder.LoadOrCreateMatch());
             go.AddComponent<TuningPanel>();
         }
 
@@ -140,6 +143,7 @@ namespace Game.Editor
 
             // Magia (tarefa 7): mana e magias, números no asset de dados.
             var magic = root.AddComponent<PlayerMagic>();
+            root.AddComponent<PlayerRun>(); // mochila, F e extração (tarefa 10)
             root.AddComponent<PlayerTorch>(); // luz do personagem (só visual)
             SetProperty(magic, "_settings", p => p.objectReferenceValue = LoadOrCreateMagicSettings());
 
@@ -200,6 +204,16 @@ namespace Game.Editor
             SetProperty(dungeon, "_warriorPrefab", p => p.objectReferenceValue = warrior);
             SetProperty(dungeon, "_archerPrefab", p => p.objectReferenceValue = archer);
             SetProperty(dungeon, "_monsterSettings", p => p.objectReferenceValue = MonsterPrefabBuilder.LoadOrCreateSettings());
+
+            // Partida (tarefa 10): loot, porta trancada, espinhos, mochila e extração.
+            LootDrop lootDrop = RunPrefabBuilder.BuildLootDrop();
+            RunState runState = RunPrefabBuilder.BuildRunState();
+            GameObject door = RunPrefabBuilder.BuildDoor();
+            SetProperty(dungeon, "_lootSettings", p => p.objectReferenceValue = RunPrefabBuilder.LoadOrCreateLoot());
+            SetProperty(dungeon, "_matchSettings", p => p.objectReferenceValue = RunPrefabBuilder.LoadOrCreateMatch());
+            SetProperty(dungeon, "_lootDropPrefab", p => p.objectReferenceValue = lootDrop);
+            SetProperty(dungeon, "_runStatePrefab", p => p.objectReferenceValue = runState);
+            SetProperty(dungeon, "_doorPrefab", p => p.objectReferenceValue = door);
 
             var spawner = nm.GetComponent<PlayerSpawner>();
             spawner.SetPlayerPrefab(playerPrefab);

@@ -25,7 +25,7 @@ namespace Game.Net
         /// <summary>Todos os combatentes da cena (servidor e clientes).</summary>
         public static readonly List<ICombatant> All = new();
 
-        public static string Name(ICombatant c) => c != null ? c.LogName : "?";
+        public static string Name(ICombatant c) => c != null ? c.LogName : "ambiente";
 
         /// <summary>Cópia para iterar enquanto o dano pode matar e remover alguém da lista.</summary>
         public static ICombatant[] Snapshot() => All.ToArray();

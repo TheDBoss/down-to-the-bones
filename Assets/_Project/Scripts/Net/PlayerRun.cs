@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using FishNet.Connection;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
+using Game.Shared;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Game.Net
+{
+    public enum RunStatus : byte
+    {
+        /// <summary>Jogando no andar.</summary>
+        Playing = 0,
+        /// <summary>Saiu pelo portal com o loot; assiste os outros.</summary>
+        Extracted = 1,
+        /// <summary>Partida acabou sem ele extrair; espera o recomeço.</summary>
+        Waiting = 2,
+    }
+
+    public enum InteractKind
+    {
+        None,
+        Chest,
+        Door,
+        Backpack,
+    }
+
+    public struct InteractTarget
+    {
+        public InteractKind Kind;
+        public int Index;
+        public LootDrop Drop;
+        public Vector3 Position;
+        public string Label;
+        /// <summary>Perto, mas sem poder usar (porta sem chave).</summary>
+        public bool Blocked;
+    }
+
+    /// <summary>
+    /// A parte "partida" do jogador: mochila (replicada), interação com F, canalização no portal e situação
+    /// (jogando, extraiu, esperando). O servidor decide tudo; o dono só pede para interagir.
+    /// </summary>
+    [RequireComponent(typeof(PlayerHealth))]
+    public class PlayerRun : NetworkBehaviour
+    {
+        public static readonly List<PlayerRun> All = new();
+        public static PlayerRun Local { get; private set; }
+
+        private readonly SyncList<int> _bag = new();
+        private readonly SyncVar<RunStatus> _status = new(RunStatus.Playing);
+        private readonly SyncVar<float> _progress = new(0f);
+        private readonly SyncVar<int> _extractedValue = new(0);
+
+        private PlayerHealth _health;
+        private readonly Inventory _inventory = new();
+        private bool _damaged;
+        private float _nextInteract;
+
+        public PlayerHealth Health => _health;
+        public RunStatus Status => _status.Value;
+        public bool IsExtracted => _status.Value == RunStatus.Extracted;
+        /// <summary>Fora do jogo (extraiu ou esperando o recomeço): não anda, não apanha, não é alvo.</summary>
+        public bool IsOut => _status.Value != RunStatus.Playing;
+        /// <summary>Progresso da extração, 0..1.</summary>
+        public float ExtractProgress => _progress.Value;
+        public int ExtractedValue => _extractedValue.Value;
+        /// <summary>Mochila no servidor.</summary>
+        public Inventory ServerBag => _inventory;
+
+        public int Count(ItemId item) => (int)item < _bag.Count ? _bag[(int)item] : 0;
+        public bool HasKey => Count(ItemId.Key) > 0;
+
+        public int[] Counts()
+        {
+            var counts = new int[LootSettings.ItemCount];
+            for (int i = 0; i < counts.Length && i < _bag.Count; i++) counts[i] = _bag[i];
+            return counts;
+        }
+
+        /// <summary>Mensagem curta para o dono ("Precisa da chave", "Pegou a mochila").</summary>
+        public static event Action<string> Notice;
+        /// <summary>Situação mudou (extraiu, recomeçou). Dispara em todos.</summary>
+        public event Action StatusChanged;
+
+        private void Awake()
+        {
+            _health = GetComponent<PlayerHealth>();
+            _status.OnChange += (_, _, _) =>
+            {
+                _health.RefreshMotor();
+                StatusChanged?.Invoke();
+            };
+        }
+
+        public override void OnStartNetwork()
+        {
+            All.Add(this);
+            TimeManager.OnTick += OnTick;
+        }
+
+        public override void OnStopNetwork()
+        {
+            All.Remove(this);
+            if (TimeManager != null) TimeManager.OnTick -= OnTick;
+            if (Local == this) Local = null;
+        }
+
+        public override void OnStartServer()
+        {
+            _bag.Clear();
+            for (int i = 0; i < LootSettings.ItemCount; i++) _bag.Add(0);
+        }
+
+        public override void OnStartClient()
+        {
+            if (IsOwner) Local = this;
+        }
+
+        private void Update()
+        {
+            if (!IsOwner || BotMode) return;
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame) RequestInteract();
+        }
+
+        private static readonly bool BotMode = Array.IndexOf(Environment.GetCommandLineArgs(), "-botmove") >= 0;
+
+        /// <summary>F: o dono pede, o servidor confere distância e estado.</summary>
+        public void RequestInteract()
+        {
+            if (!IsOwner || Time.time < _nextInteract) return;
+            _nextInteract = Time.time + 0.3f;
+            ServerInteract();
+        }
+
+        [ServerRpc]
+        private void ServerInteract()
+        {
+            if (RunDirector.Instance != null) RunDirector.Instance.ServerInteract(this);
+        }
+
+        private void OnTick()
+        {
+            // O relógio dos espinhos (visual) anda com o tick da rede, em servidor e clientes.
+            SpikePlate.Tick = TimeManager.Tick;
+            SpikePlate.ClockRunning = true;
+            if (IsServerStarted) ServerExtractionTick();
+        }
+
+        /// <summary>Canalização no portal: 5 s parado dentro, sem levar dano.</summary>
+        private void ServerExtractionTick()
+        {
+            RunDirector director = RunDirector.Instance;
+            if (director == null) return;
+            bool can = _status.Value == RunStatus.Playing && !_health.IsDead && director.Playing && RunFloor.HasPortal;
+            Vector3 flat = RunFloor.Flat(transform.position);
+            bool inside = can && (flat - RunFloor.Portal).magnitude <= director.Match.PortalRadius;
+            float next = ExtractionRules.Step(_progress.Value, inside, _damaged, (float)TimeManager.TickDelta,
+                director.Match.ExtractSeconds, out ExtractEvent ev);
+            _damaged = false;
+            if (!Mathf.Approximately(next, _progress.Value)) _progress.Value = next;
+
+            switch (ev)
+            {
+                case ExtractEvent.Started:
+                    RunDirector.Telemetry($"extract_start jogador={OwnerId} valor={_inventory.Value(director.Loot)}");
+                    break;
+                case ExtractEvent.InterruptedDamage:
+                    RunDirector.Telemetry($"extract_interrupt jogador={OwnerId} motivo=dano");
+                    ServerNotice("Extração interrompida: você levou dano");
+                    break;
+                case ExtractEvent.InterruptedLeft:
+                    RunDirector.Telemetry($"extract_interrupt jogador={OwnerId} motivo=saiu");
+                    break;
+                case ExtractEvent.Completed:
+                    director.ServerExtract(this);
+                    break;
+            }
+        }
+
+        [Server]
+        public void ServerOnDamaged() => _damaged = true;
+
+        [Server]
+        public void ServerAdd(ItemId item, int count)
+        {
+            _inventory.Add(item, count);
+            Sync();
+        }
+
+        [Server]
+        public void ServerAddAll(int[] counts)
+        {
+            _inventory.AddAll(counts);
+            Sync();
+        }
+
+        [Server]
+        public bool ServerRemove(ItemId item)
+        {
+            bool ok = _inventory.Remove(item);
+            if (ok) Sync();
+            return ok;
+        }
+
+        [Server]
+        public int[] ServerTakeAll()
+        {
+            int[] all = _inventory.TakeAll();
+            Sync();
+            return all;
+        }
+
+        [Server]
+        public void ServerSetStatus(RunStatus status, int extractedValue = 0)
+        {
+            _status.Value = status;
+            _extractedValue.Value = extractedValue;
+            _progress.Value = 0f;
+            _health.RefreshMotor();
+        }
+
+        /// <summary>Partida nova: mochila vazia, jogando.</summary>
+        [Server]
+        public void ServerReset()
+        {
+            _inventory.TakeAll();
+            Sync();
+            ServerSetStatus(RunStatus.Playing);
+        }
+
+        private void Sync()
+        {
+            for (int i = 0; i < _inventory.Counts.Length; i++)
+            {
+                if (i >= _bag.Count) _bag.Add(_inventory.Counts[i]);
+                else if (_bag[i] != _inventory.Counts[i]) _bag[i] = _inventory.Counts[i];
+            }
+        }
+
+        [Server]
+        public void ServerNotice(string text)
+        {
+            if (Owner != null && Owner.IsActive) TargetNotice(Owner, text);
+        }
+
+        [TargetRpc]
+        private void TargetNotice(NetworkConnection conn, string text) => Notice?.Invoke(text);
+
+        /// <summary>
+        /// O que dá para usar com F a partir de <paramref name="position"/>: baú fechado, porta trancada ou mochila.
+        /// Mesmo cálculo no cliente (aviso na tela) e no servidor (com uma folga para o lag).
+        /// </summary>
+        public static bool FindTarget(Vector3 position, bool hasKey, float range, out InteractTarget target)
+        {
+            target = default;
+            float best = float.MaxValue;
+            Vector3 pos = RunFloor.Flat(position);
+
+            for (int i = 0; i < RunFloor.Chests.Count; i++)
+            {
+                if (RunFloor.IsChestOpened(i)) continue;
+                RunFloor.Chest chest = RunFloor.Chests[i];
+                float d = (RunFloor.Flat(chest.Position) - pos).magnitude - 0.9f; // borda do baú
+                if (d > range || d >= best) continue;
+                best = d;
+                target = new InteractTarget
+                {
+                    Kind = InteractKind.Chest, Index = i, Position = chest.Position,
+                    Label = chest.Treasure ? "F: abrir o baú do tesouro" : "F: abrir o baú",
+                };
+            }
+
+            if (RunFloor.HasDoor && !RunFloor.DoorOpen)
+            {
+                float d = (RunFloor.DoorPosition - pos).magnitude - 0.6f;
+                if (d <= range && d < best)
+                {
+                    best = d;
+                    target = new InteractTarget
+                    {
+                        Kind = InteractKind.Door, Position = RunFloor.DoorPosition, Blocked = !hasKey,
+                        Label = hasKey ? "F: destrancar a porta (usa a chave)" : "Porta trancada: precisa da chave",
+                    };
+                }
+            }
+
+            foreach (LootDrop drop in LootDrop.All)
+            {
+                if (drop == null || !drop.IsBackpack || drop.Taken) continue;
+                float d = (RunFloor.Flat(drop.transform.position) - pos).magnitude;
+                if (d > range || d >= best) continue;
+                best = d;
+                target = new InteractTarget
+                {
+                    Kind = InteractKind.Backpack, Drop = drop, Position = drop.transform.position,
+                    Label = string.IsNullOrEmpty(drop.Label) ? "F: pegar a mochila" : $"F: pegar a {drop.Label}",
+                };
+            }
+            return target.Kind != InteractKind.None;
+        }
+    }
+}

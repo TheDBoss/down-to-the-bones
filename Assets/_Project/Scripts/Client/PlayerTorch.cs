@@ -38,11 +38,17 @@ namespace Game.Client
             light.renderMode = LightRenderMode.ForcePixel;
         }
 
+        private PlayerHealth _health;
+
         private void Update()
         {
             CameraSettings s = CameraSettings.Active;
             if (s == null) return;
             bool local = LocalPlayer.Current == transform;
+            // Quem extraiu sai do andar: a tocha apaga.
+            if (_health == null) _health = GetComponent<PlayerHealth>();
+            bool on = _health == null || _health.Run == null || !_health.Run.IsOut;
+            if (_light.enabled != on) _light.enabled = on;
             LightShadows shadows = local ? LightShadows.Soft : LightShadows.None;
             if (_light.shadows != shadows) _light.shadows = shadows;
 

@@ -76,7 +76,7 @@ namespace Game.Client
 
         private void LateUpdate()
         {
-            bool dead = _health != null && _health.IsDead;
+            bool dead = _health != null && _health.IsOut; // morto ou fora da partida (extraiu): some
 
             foreach (Renderer r in _modelRenderers)
                 if (r != null) r.enabled = !dead;
@@ -156,6 +156,7 @@ namespace Game.Client
         private void OnGUI()
         {
             if (_health == null || !_health.IsSpawned) return;
+            if (_health.Run != null && _health.Run.IsOut) return;
             Camera cam = Camera.main;
             if (cam == null) return;
 

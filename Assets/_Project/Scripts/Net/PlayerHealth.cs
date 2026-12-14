@@ -23,10 +23,15 @@ namespace Game.Net
         private readonly SyncVar<bool> _dead = new(false);
 
         private PlayerMotor _motor;
+        private PlayerRun _run;
 
         public int Health => _health.Value;
         public int MaxHealth => _motor.Combat.MaxHealth;
         public bool IsDead => _dead.Value;
+        /// <summary>Morto, extraído ou esperando o recomeço: não é alvo, não leva dano, não anda.</summary>
+        public bool IsOut => _dead.Value || (_run != null && _run.IsOut);
+        bool ICombatant.IsDead => IsOut;
+        public PlayerRun Run => _run;
         public PlayerMotor Motor => _motor;
         public int Team => Teams.Players;
         public bool IsBlocking => _motor.IsBlocking;
@@ -41,13 +46,14 @@ namespace Game.Net
         private void Awake()
         {
             _motor = GetComponent<PlayerMotor>();
+            _run = GetComponent<PlayerRun>();
             _health.OnChange += (prev, next, asServer) =>
             {
                 if (!asServer || !IsClientStarted) HealthChanged?.Invoke(prev, next);
                 if (!asServer && LogHealth) Debug.Log($"[Hp] dono={OwnerId} vida={next}");
             };
             // Morto: o motor ignora input e desliga a colisão (servidor e clientes).
-            _dead.OnChange += (prev, next, asServer) => _motor.SetDead(next);
+            _dead.OnChange += (prev, next, asServer) => RefreshMotor();
         }
 
         private void OnEnable()
@@ -113,11 +119,15 @@ namespace Game.Net
             _dead.Value = false;
         }
 
+        /// <summary>Morto ou fora da partida: o motor ignora input e desliga a colisão.</summary>
+        internal void RefreshMotor() => _motor.SetDead(IsOut);
+
         /// <summary>Aplica dano já calculado (escudo incluído). Só no servidor.</summary>
         [Server]
         public void ServerTakeDamage(int damage, ICombatant attacker, string weapon)
         {
-            if (IsDead || damage <= 0) return;
+            if (IsOut || damage <= 0) return;
+            if (_run != null) _run.ServerOnDamaged();
 
             _health.Value = CombatRules.ApplyDamage(_health.Value, damage);
             Debug.Log($"[Combate] dano atacante={Id(attacker)} vitima={OwnerId} arma={weapon} dano={damage} vida={_health.Value}");
@@ -127,6 +137,7 @@ namespace Game.Net
             _dead.Value = true;
             Debug.Log($"[Combate] morte atacante={Id(attacker)} vitima={OwnerId} arma={weapon}");
             ObserversDied(attacker is PlayerHealth p ? p.OwnerId : -1);
+            if (RunDirector.Instance != null && _run != null) RunDirector.Instance.ServerOnPlayerDeath(_run, Id(attacker), weapon);
             StartCoroutine(RespawnAfterDelay());
         }
 
@@ -142,7 +153,20 @@ namespace Game.Net
             ObserversRespawned();
         }
 
-        private Vector3 PickSpawnPoint()
+        /// <summary>Partida nova: volta à Entrada com vida cheia (cancela renascimento e cura pendentes).</summary>
+        [Server]
+        public void ServerRevive()
+        {
+            StopAllCoroutines();
+            _healIndex = _healTicks;
+            _motor.ServerTeleport(PickSpawnPoint());
+            _health.Value = MaxHealth;
+            _dead.Value = false;
+            RefreshMotor();
+            ObserversRespawned();
+        }
+
+        internal Vector3 PickSpawnPoint()
         {
             var spawner = FindAnyObjectByType<PlayerSpawner>();
             if (spawner != null && spawner.Spawns != null && spawner.Spawns.Length > 0)
