@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
+using Game.Shared;
+using UnityEngine;
+
+namespace Game.Net
+{
+    /// <summary>
+    /// Equipamento, mochila de itens, bolsa de consumíveis (1–5) e bolso mágico de um jogador (Etapa A).
+    /// O servidor é dono do <see cref="Loadout"/>: toda troca passa por ele e é validada.
+    /// O resultado vai aos clientes por SyncList, e os números (dano, vida extra, habilidades) vão ao motor.
+    /// </summary>
+    [RequireComponent(typeof(PlayerMotor), typeof(PlayerHealth))]
+    public class PlayerEquipment : NetworkBehaviour
+    {
+        [SerializeField] private ItemCatalog _catalog;
+
+        private readonly SyncList<ItemStack> _equipped = new();
+        private readonly SyncList<ItemStack> _backpack = new();
+        private readonly SyncList<ItemStack> _bag = new();
+        private readonly SyncList<ItemStack> _pocket = new();
+
+        private Loadout _loadout;
+        private PlayerMotor _motor;
+        private PlayerHealth _health;
+        private PlayerRun _run;
+        private float _nextRequest;
+
+        public ItemCatalog Catalog => _catalog != null ? _catalog : ItemCatalog.Defaults;
+        public Loadout ServerLoadout => _loadout;
+
+        public ItemStack Equipped(EquipSlot slot) => (int)slot < _equipped.Count ? _equipped[(int)slot] : ItemStack.Empty;
+        public IReadOnlyList<ItemStack> Backpack => _backpack;
+        public IReadOnlyList<ItemStack> Bag => _bag;
+        public IReadOnlyList<ItemStack> Pocket => _pocket;
+        public int BagSlots => Equipped(EquipSlot.Bolsa).IsEmpty ? 0 : RarityRules.BagSlots(Equipped(EquipSlot.Bolsa).Rarity);
+        public int BackpackCapacity => Equipped(EquipSlot.Mochila).IsEmpty ? 4 : RarityRules.BackpackCapacity(Equipped(EquipSlot.Mochila).Rarity);
+        public int PocketSlots => Equipped(EquipSlot.BolsoMagico).IsEmpty ? 0 : RarityRules.PocketSlots(Equipped(EquipSlot.BolsoMagico).Rarity);
+        public ItemDefinition Def(ItemStack s) => s.IsEmpty ? null : Catalog.Get(s.Def);
+
+        /// <summary>Algo no equipamento mudou (cliente: redesenhar).</summary>
+        public event Action Changed;
+
+        public static PlayerEquipment Local { get; private set; }
+
+        private void Awake()
+        {
+            _motor = GetComponent<PlayerMotor>();
+            _health = GetComponent<PlayerHealth>();
+            _run = GetComponent<PlayerRun>();
+            _equipped.OnChange += (_, _, _, _, _) => Changed?.Invoke();
+            _backpack.OnChange += (_, _, _, _, _) => Changed?.Invoke();
+            _bag.OnChange += (_, _, _, _, _) => Changed?.Invoke();
+            _pocket.OnChange += (_, _, _, _, _) => Changed?.Invoke();
+        }
+
+        public override void OnStartServer()
+        {
+            _loadout = new Loadout(Catalog);
+            ServerGiveStartingKit();
+        }
+
+        public override void OnStartClient()
+        {
+            if (IsOwner) Local = this;
+        }
+
+        public override void OnStopClient()
+        {
+            if (Local == this) Local = null;
+        }
+
+        /// <summary>
+        /// Kit inicial (provisório até existir base/estoque): espada, armadura média, botas, lanterna, bolsa com
+        /// 2 espaços (2 poções e 1 pergaminho), mochila e bolso. Na mochila vai um cajado para quem quiser trocar.
+        /// </summary>
+        [Server]
+        public void ServerGiveStartingKit()
+        {
+            ItemCatalog c = Catalog;
+            _loadout.Clear();
+            _loadout.Equipped[(int)EquipSlot.Arma] = c.Stack("espada_escudo", Rarity.Comum);
+            _loadout.Equipped[(int)EquipSlot.Armadura] = c.Stack("armadura_media", Rarity.Comum);
+            _loadout.Equipped[(int)EquipSlot.Botas] = c.Stack("botas_comuns", Rarity.Comum);
+            _loadout.Equipped[(int)EquipSlot.Reliquia] = c.Stack("lanterna", Rarity.Comum);
+            _loadout.Equipped[(int)EquipSlot.Bolsa] = c.Stack("bolsa", Rarity.Incomum);
+            _loadout.Equipped[(int)EquipSlot.Mochila] = c.Stack("mochila", Rarity.Comum);
+            _loadout.Equipped[(int)EquipSlot.BolsoMagico] = c.Stack("bolso_magico", Rarity.Comum);
+            _loadout.Bag[0] = c.Stack("pocao_vida", Rarity.Comum, 2);
+            _loadout.Bag[1] = c.Stack("pergaminho_fogo", Rarity.Comum, 1);
+            _loadout.Backpack.Add(c.Stack("cajado", Rarity.Comum));
+            ServerApply();
+        }
+
+        // ---------- Pedidos do dono ----------
+
+        /// <summary>Cliente: equipar o item da mochila (troca com o que estava no espaço).</summary>
+        public void RequestEquip(int backpackIndex)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerEquip(backpackIndex);
+        }
+
+        /// <summary>Cliente: tirar um equipamento para a mochila.</summary>
+        public void RequestUnequip(EquipSlot slot)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerUnequip((byte)slot);
+        }
+
+        /// <summary>Cliente: tirar um consumível da bolsa para a mochila.</summary>
+        public void RequestUnbag(int bagIndex)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerUnbag(bagIndex);
+        }
+
+        /// <summary>Cliente: largar um item da mochila no chão (vira contêiner).</summary>
+        public void RequestDrop(int backpackIndex)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerDrop(backpackIndex);
+        }
+
+        private bool Throttle()
+        {
+            if (Time.unscaledTime < _nextRequest) return false;
+            _nextRequest = Time.unscaledTime + 0.15f;
+            return true;
+        }
+
+        [ServerRpc]
+        private void ServerEquip(int backpackIndex)
+        {
+            if (!CanChange()) return;
+            if (!_loadout.EquipFromBackpack(backpackIndex, out string error))
+            {
+                Notice($"Não deu para equipar: {error}");
+                return;
+            }
+            DropOverflow();
+            ServerApply();
+            Log("equipar");
+        }
+
+        [ServerRpc]
+        private void ServerUnequip(byte slot)
+        {
+            if (!CanChange() || slot >= Loadout.SlotCount) return;
+            if (!_loadout.Unequip((EquipSlot)slot, out string error))
+            {
+                Notice($"Não deu para tirar: {error}");
+                return;
+            }
+            DropOverflow();
+            ServerApply();
+            Log("tirar");
+        }
+
+        [ServerRpc]
+        private void ServerUnbag(int bagIndex)
+        {
+            if (!CanChange()) return;
+            if (!_loadout.UnequipBag(bagIndex, out string error))
+            {
+                Notice($"Não deu: {error}");
+                return;
+            }
+            ServerApply();
+        }
+
+        [ServerRpc]
+        private void ServerDrop(int backpackIndex)
+        {
+            if (!CanChange() || backpackIndex < 0 || backpackIndex >= _loadout.Backpack.Count) return;
+            ItemStack item = _loadout.Backpack[backpackIndex];
+            _loadout.Backpack.RemoveAt(backpackIndex);
+            ServerSpawnLoose(new List<LootEntry> { LootEntry.OfItem(item) }, "item largado");
+            ServerApply();
+        }
+
+        private bool CanChange() => _loadout != null && !_health.IsOut;
+
+        private void DropOverflow()
+        {
+            if (_loadout.LastOverflow.Count == 0) return;
+            var entries = new List<LootEntry>();
+            foreach (ItemStack s in _loadout.LastOverflow) entries.Add(LootEntry.OfItem(s));
+            _loadout.LastOverflow.Clear();
+            ServerSpawnLoose(entries, "itens que não couberam");
+            Notice("Mochila cheia: o que não coube ficou no chão");
+        }
+
+        private void ServerSpawnLoose(List<LootEntry> entries, string label)
+        {
+            if (RunDirector.Instance != null) RunDirector.Instance.ServerSpawnContainer(transform.position, ContainerKind.Mochila, entries, label);
+        }
+
+        // ---------- Servidor ----------
+
+        /// <summary>Guarda um item achado (consumível vai para a bolsa se couber). False se não coube.</summary>
+        [Server]
+        public bool ServerAddFound(ItemStack item)
+        {
+            if (_loadout == null || !_loadout.AddFound(item)) return false;
+            ServerApply();
+            return true;
+        }
+
+        /// <summary>Usa o consumível do espaço 1–5 (índice 0–4). Só no servidor.</summary>
+        [Server]
+        public bool ServerUseBag(int bagIndex, float aimDistance)
+        {
+            if (_loadout == null || _health.IsOut) return false;
+            ItemDefinition def = _loadout.UseBag(bagIndex, out Rarity rarity);
+            if (def == null) return false;
+            float mult = RarityRules.Multiplier(rarity);
+            var magic = GetComponent<PlayerMagic>();
+            switch (def.Effect)
+            {
+                case ConsumableEffect.PocaoDeVida:
+                    _health.ServerStartHeal(Mathf.RoundToInt(def.Power * mult), 2f, "pocao_vida");
+                    if (magic != null) magic.ServerHealEffect(2f);
+                    break;
+                case ConsumableEffect.PergaminhoBolaDeFogo:
+                    if (magic != null) magic.ServerCastFireballScroll(Mathf.RoundToInt(def.Power * mult), aimDistance);
+                    break;
+            }
+            Debug.Log($"[Item] usou jogador={OwnerId} item={def.Id} raridade={rarity}");
+            TelemetryLog.Write("consumable_use", "jogador", OwnerId, "item", def.Id, "raridade", rarity.ToString());
+            ServerApply();
+            return true;
+        }
+
+        /// <summary>Morte: a mochila de itens sai inteira (o equipamento fica). Regra completa de morte: Etapa C.</summary>
+        [Server]
+        public List<ItemStack> ServerTakeBackpack()
+        {
+            var list = new List<ItemStack>(_loadout.Backpack);
+            _loadout.Backpack.Clear();
+            ServerApply();
+            return list;
+        }
+
+        /// <summary>Copia o Loadout para as SyncLists e manda os números ao motor e à vida.</summary>
+        [Server]
+        public void ServerApply()
+        {
+            Copy(_equipped, _loadout.Equipped);
+            Copy(_backpack, _loadout.Backpack);
+            Copy(_bag, _loadout.Bag);
+            Copy(_pocket, _loadout.Pocket);
+            EquipStats stats = _loadout.Stats();
+            _motor.ServerSetEquipStats(stats);
+            _health.ServerSetBonusHealth(stats.BonusHealth);
+        }
+
+        private static void Copy(SyncList<ItemStack> target, IReadOnlyList<ItemStack> source)
+        {
+            for (int i = 0; i < source.Count; i++)
+            {
+                if (i < target.Count)
+                {
+                    if (!target[i].Equals(source[i])) target[i] = source[i];
+                }
+                else target.Add(source[i]);
+            }
+            while (target.Count > source.Count) target.RemoveAt(target.Count - 1);
+        }
+
+        private void Notice(string text)
+        {
+            if (_run != null) _run.ServerNotice(text);
+        }
+
+        private void Log(string what)
+        {
+            ItemStack w = _loadout.Get(EquipSlot.Arma), a = _loadout.Get(EquipSlot.Armadura);
+            Debug.Log($"[Item] {what} jogador={OwnerId} arma={Catalog.Describe(w)} armadura={Catalog.Describe(a)} mochila={_loadout.Backpack.Count}");
+            TelemetryLog.Write("equip_change", "jogador", OwnerId, "acao", what, "arma", Catalog.Describe(w), "armadura", Catalog.Describe(a));
+        }
+    }
+}

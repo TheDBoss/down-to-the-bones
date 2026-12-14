@@ -73,6 +73,7 @@ Fonte: conversa do Luiz no projeto, em 14/12/2026, resumida pelo Claude do proje
   - Consumíveis;
   - Selos.
 - **Mercador** dentro da masmorra: paga em ouro, que vai para a mochila e se perde ao morrer.
+- **Loot em contêiner (DECIDIDO 14/12, pedido do Luiz):** nada fica solto no chão. Monstro morto, jogador morto e baú deixam um contêiner (restos, mochila, baú). Com F abre a janela de saque ao lado do inventário (inventário à esquerda, contêiner à direita). Os itens aparecem um por um, estilo jackpot: cada espaço "gira" de 0,6 a 1,2 s (mais para raridade alta), com cor e som por raridade. Quem saqueia fica vulnerável: andar cancela, dano interrompe, e reabrir continua de onde parou. O servidor sorteia e decide a ordem; o cliente só anima. Só o já revelado pode ser pego (clique ou "pegar tudo"). Implementado na Etapa A.
 
 ### Mundo
 - A masmorra está sempre ligada, com entrada a qualquer hora (drop-in).

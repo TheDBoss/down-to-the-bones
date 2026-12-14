@@ -18,7 +18,13 @@ namespace Game.Net
         private readonly PlayerMotor _motor;
         private readonly PlayerHealth _health;
         private readonly PlayerRun _run;
+        private readonly PlayerEquipment _equipment;
         private readonly bool _staff;
+        private float _nextGear;
+        private float _nextTake;
+        private LootDrop _looting;
+        private float _fullSince = -1f;
+        private readonly HashSet<LootDrop> _ignored = new();
         private float _startTime;
         private static readonly bool Once = Array.IndexOf(Environment.GetCommandLineArgs(), "-botonce") >= 0;
 
@@ -52,6 +58,7 @@ namespace Game.Net
             _motor = motor;
             _health = motor.GetComponent<PlayerHealth>();
             _run = motor.GetComponent<PlayerRun>();
+            _equipment = motor.GetComponent<PlayerEquipment>();
             _staff = motor.OwnerId % 2 == 0;
             _startTime = Time.time;
         }
@@ -77,7 +84,7 @@ namespace Game.Net
             }
             if (_stoppedAt >= 0f) return input;
 
-            input.WeaponRequest = (byte)(tick % 150 == 0 ? (_staff ? 2 : 1) : 0);
+            ManageGear();
             foreach (PlayerHealth p in PlayerHealth.All)
                 if (p != null && p != _health && p.IsDead && p.Run != null && Time.time - _startTime > 20f && HasBackpackOrLater()) _sawOtherDie = true;
 
@@ -101,17 +108,16 @@ namespace Game.Net
                 return input;
             }
 
-            // 2. Itens soltos no chão: passa por cima.
+            // 2. Contêiner de loot perto (baú aberto, restos): F, espera a revelação e pega tudo.
             LootDrop item = NearestDrop(pos, false, 30f);
             if (item != null)
             {
-                SetGoal("pegar item");
-                GoTo(item.transform.position, pos, ref input, 0.2f);
+                SetGoal("saquear");
+                Loot(item, pos, ref input);
                 return input;
             }
 
             bool keyKnown = RunFloor.DoorOpen;
-            foreach (LootDrop d in LootDrop.All) keyKnown |= d != null && !d.IsBackpack && d.Item == ItemId.Key;
             foreach (PlayerRun r in PlayerRun.All) keyKnown |= r != null && r.HasKey;
 
             // 3. Chave na mochila: abre a porta do Tesouro.
@@ -160,8 +166,7 @@ namespace Game.Net
             if (_staff && backpack != null)
             {
                 SetGoal("mochila");
-                if (Near(InteractKind.Backpack, pos)) Interact(ref input);
-                else GoTo(backpack.transform.position, pos, ref input, 0.3f);
+                Loot(backpack, pos, ref input);
                 return input;
             }
 
@@ -207,6 +212,80 @@ namespace Game.Net
             _goal = "";
             _fightTarget = null;
             _pathGoal = new Vector3(float.MaxValue, 0f, 0f);
+            _ignored.Clear();
+            _looting = null;
+        }
+
+        // ---------- Saque e equipamento ----------
+
+        /// <summary>
+        /// Mesmo fluxo do jogador: chega perto, F, fica parado enquanto revela, pega o revelado.
+        /// Contêiner que não esvazia (mochila cheia) é ignorado depois de 2 s revelado por inteiro.
+        /// </summary>
+        private void Loot(LootDrop drop, Vector3 pos, ref PlayerMotor.MoveInput input)
+        {
+            if (drop.Looter == _motor.OwnerId)
+            {
+                input.Move = Vector2.zero;
+                if (_looting != drop)
+                {
+                    _looting = drop;
+                    _fullSince = -1f;
+                }
+                if (Time.time >= _nextTake && drop.RevealedCount > 0)
+                {
+                    _nextTake = Time.time + 0.5f;
+                    _run.RequestTake(drop, -1);
+                }
+                if (drop.FullyRevealed)
+                {
+                    if (_fullSince < 0f) _fullSince = Time.time;
+                    else if (Time.time - _fullSince > 2f)
+                    {
+                        Debug.Log($"[Bot] dono={_motor.OwnerId} deixou \"{drop.Label}\" (não coube)");
+                        _ignored.Add(drop);
+                        _run.RequestStopLoot(drop);
+                    }
+                }
+                return;
+            }
+            if (drop.Looter >= 0)
+            {
+                _ignored.Add(drop); // outro jogador está saqueando
+                return;
+            }
+            float d = (RunFloor.Flat(drop.transform.position) - RunFloor.Flat(pos)).magnitude - (drop.Kind == ContainerKind.Bau ? 0.9f : 0f);
+            if (d <= MatchSettings.Defaults.InteractRange - 0.3f && Near(InteractKind.Loot, pos)) Interact(ref input);
+            else GoTo(drop.transform.position, pos, ref input, drop.Kind == ContainerKind.Bau ? 1.2f : 0.5f);
+        }
+
+        /// <summary>O par usa o cajado (troca pela mochila). Os dois equipam o que acharem de raridade maior.</summary>
+        private void ManageGear()
+        {
+            if (_equipment == null || Time.time < _nextGear) return;
+            _nextGear = Time.time + 2f;
+            IReadOnlyList<ItemStack> pack = _equipment.Backpack;
+            Weapon wanted = _staff ? Weapon.Staff : Weapon.SwordAndShield;
+            for (int i = 0; i < pack.Count; i++)
+            {
+                ItemDefinition def = _equipment.Def(pack[i]);
+                if (def == null || def.Kind == ItemKind.Consumivel) continue;
+                if (!Loadout.SlotFor(def.Kind, out EquipSlot slot)) continue;
+                ItemStack current = _equipment.Equipped(slot);
+                ItemDefinition currentDef = _equipment.Def(current);
+                bool better;
+                if (def.Kind == ItemKind.Arma)
+                {
+                    if (def.Weapon != wanted) continue;
+                    better = currentDef == null || currentDef.Weapon != wanted ||
+                             RarityRules.PowerTier(pack[i].Rarity) > RarityRules.PowerTier(current.Rarity);
+                }
+                else better = current.IsEmpty || RarityRules.PowerTier(pack[i].Rarity) > RarityRules.PowerTier(current.Rarity);
+                if (!better) continue;
+                Debug.Log($"[Bot] dono={_motor.OwnerId} equipando {_equipment.Catalog.Describe(pack[i])} no lugar de {_equipment.Catalog.Describe(current)}");
+                _equipment.RequestEquip(i);
+                return;
+            }
         }
 
         private void SetGoal(string goal)
@@ -245,13 +324,13 @@ namespace Game.Net
             return best;
         }
 
-        private static LootDrop NearestDrop(Vector3 pos, bool backpack, float maxDistance)
+        private LootDrop NearestDrop(Vector3 pos, bool backpack, float maxDistance)
         {
             LootDrop best = null;
             float bestD = maxDistance;
             foreach (LootDrop d in LootDrop.All)
             {
-                if (d == null || d.IsBackpack != backpack) continue;
+                if (d == null || d.Taken || !d.HasLoot || d.IsBackpack != backpack || _ignored.Contains(d)) continue;
                 float dist = (RunFloor.Flat(d.transform.position) - RunFloor.Flat(pos)).magnitude;
                 if (dist < bestD)
                 {
@@ -309,7 +388,7 @@ namespace Game.Net
                 else if (distance < 4.5f) input.Move = -_aim;
                 input.Aim = _aim;
                 input.Attack = tick % 3 == 0;
-                if (tick % 20 == 0) input.Spell = (Spell)(1 + (tick / 20) % 3);
+                if (tick % 90 == 45) input.UseSlot = 2; // pergaminho de bola de fogo (se tiver)
             }
             else
             {
@@ -318,6 +397,11 @@ namespace Game.Net
                 input.Aim = _aim;
                 input.Attack = !input.Block && distance < 2.2f && tick % 5 == 0;
             }
+            // Habilidades e consumíveis no meio da luta (o servidor recusa o que estiver em recarga).
+            if (tick % 120 == 7) input.Armor = true;
+            if (tick % 200 == 11) input.Relic = true;
+            if (_health.Health < _health.MaxHealth * 0.5f && tick % 30 == 0) input.UseSlot = 1; // poção
+            if (tick % 240 == 100) input.Dodge = true;
         }
 
         // ---------- Caminho ----------

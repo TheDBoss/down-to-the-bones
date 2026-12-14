@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ebb4bc45a5c15e49ac61f5afcbe6342, type: 3}
+  m_Name: armadura_pesada
+  m_EditorClassIdentifier: Game.Shared::Game.Shared.ItemDefinition
+  Id: armadura_pesada
+  DisplayName: Armadura pesada
+  Kind: 1
+  Description: 'Q: Grito (inimigos perto ficam lentos e se afastam).'
+  Weapon: 0
+  Weight: 2
+  ArmorAbility: 3
+  BonusHealth: 40
+  MoveMultiplier: 0.93
+  RelicAbility: 0
+  Effect: 0
+  MaxStack: 3
+  Power: 0

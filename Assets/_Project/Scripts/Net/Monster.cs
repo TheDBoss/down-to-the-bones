@@ -175,6 +175,7 @@ namespace Game.Net
                 DistanceFromHome = Flat(transform.position - _home).magnitude,
                 CooldownLeft = Mathf.Max(0f, _cooldownUntil - now),
             };
+            if (_target != null && _target.Motor.IsHidden) _target = null;
             if (_target != null)
             {
                 p.TargetDistance = Flat(_target.transform.position - transform.position).magnitude;
@@ -228,7 +229,7 @@ namespace Game.Net
             var points = new List<Vector3>();
             foreach (PlayerHealth p in PlayerHealth.All)
             {
-                if (p == null || p.IsOut) continue;
+                if (p == null || p.IsOut || p.Motor.IsHidden) continue; // Passos de Sombra: some da vista
                 alive.Add(p);
                 points.Add(p.transform.position);
             }

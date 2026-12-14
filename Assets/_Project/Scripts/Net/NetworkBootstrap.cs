@@ -26,6 +26,13 @@ namespace Game.Net
 
         private void Start()
         {
+            // -mute: sem som (opcional; os scripts de teste não usam por padrão).
+            string[] cmd = System.Environment.GetCommandLineArgs();
+            if (System.Array.IndexOf(cmd, "-mute") >= 0)
+            {
+                AudioListener.volume = 0f;
+                AudioListener.pause = true;
+            }
             NetworkManager nm = InstanceFinder.NetworkManager;
             if (nm == null)
             {

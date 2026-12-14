@@ -32,6 +32,8 @@ namespace Game.Net
         [SerializeField] private MatchSettings _matchSettings;
         [SerializeField] private LootDrop _lootDropPrefab;
         [SerializeField] private RunState _runStatePrefab;
+        [Header("Itens (Etapa A)")]
+        [SerializeField] private ItemCatalog _itemCatalog;
         [Tooltip("Porta trancada do Tesouro (visual e colisor, sem rede: o estado vem do RunState).")]
         [SerializeField] private GameObject _doorPrefab;
 
@@ -66,7 +68,7 @@ namespace Game.Net
                 ? forced
                 : new System.Random().Next(0, int.MaxValue);
 
-            RunDirector.Create(gameObject, this, _lootSettings, _matchSettings, _lootDropPrefab, _runStatePrefab);
+            RunDirector.Create(gameObject, this, _lootSettings, _matchSettings, _lootDropPrefab, _runStatePrefab, _itemCatalog);
             ServerStartFloor(seed);
         }
 

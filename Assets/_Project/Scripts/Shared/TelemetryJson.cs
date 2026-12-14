@@ -32,7 +32,7 @@ namespace Game.Shared
         public static string WeaponFamily(string weapon) => weapon switch
         {
             "espada" => "corpo_a_corpo",
-            "cajado" or "bola_de_fogo" or "rajada_de_gelo" => "magia",
+            "cajado" or "bola_de_fogo" or "pergaminho_fogo" or "rajada_de_gelo" => "magia",
             "esqueleto_guerreiro" or "esqueleto_arqueiro" => "monstro",
             "espinhos" => "armadilha",
             _ => "outro",

@@ -21,6 +21,7 @@ namespace Game.Net
         private LootSettings _loot;
         private MatchSettings _match;
         private LootDrop _dropPrefab;
+        private ItemCatalog _catalog;
         private RunState _statePrefab;
         private DungeonNetwork _dungeon;
         private TimeManager _time;
@@ -29,7 +30,6 @@ namespace Game.Net
         private float _matchStart;
         private bool _keyDropped;
         private float _restartAt = -1f;
-        private float _nextPickup;
         private float _nextEndCheck;
         private float _limitSeconds;
 
@@ -40,9 +40,10 @@ namespace Game.Net
         public bool Playing => !_resetting && _restartAt < 0f && RunState.Instance != null && RunState.Instance.Phase == MatchPhase.Playing;
 
         public static RunDirector Create(GameObject host, DungeonNetwork dungeon, LootSettings loot, MatchSettings match,
-            LootDrop dropPrefab, RunState statePrefab)
+            LootDrop dropPrefab, RunState statePrefab, ItemCatalog catalog = null)
         {
             var director = host.AddComponent<RunDirector>();
+            director._catalog = catalog;
             director._dungeon = dungeon;
             director._loot = loot != null ? loot : LootSettings.Defaults;
             director._match = match != null ? match : MatchSettings.Defaults;
@@ -96,6 +97,9 @@ namespace Game.Net
 
         private void OnTick()
         {
+            if (Playing)
+                foreach (LootDrop drop in LootDrop.All.ToArray())
+                    if (drop != null) drop.ServerTick(LootRange);
             if (!Playing || RunFloor.Plates.Count == 0) return;
             long tick = _time.Tick;
             for (int i = 0; i < RunFloor.Plates.Count; i++)
@@ -124,11 +128,6 @@ namespace Game.Net
             }
             if (!Playing) return;
 
-            if (Time.time >= _nextPickup)
-            {
-                _nextPickup = Time.time + 0.1f;
-                AutoPickup();
-            }
             if (Time.time >= _nextEndCheck)
             {
                 _nextEndCheck = Time.time + 0.25f;
@@ -136,68 +135,105 @@ namespace Game.Net
             }
         }
 
-        /// <summary>Itens soltos (não a mochila) vão para quem passar perto.</summary>
-        private void AutoPickup()
-        {
-            foreach (LootDrop drop in LootDrop.All.ToArray())
-            {
-                if (drop == null || drop.Taken || drop.IsBackpack) continue;
-                if (Time.time - drop.SpawnTime < 0.4f) continue; // deixa ver o item cair
-                PlayerRun nearest = null;
-                float best = _match.PickupRadius;
-                foreach (PlayerRun run in PlayerRun.All)
-                {
-                    if (run == null || run.Health.IsOut) continue;
-                    float d = (RunFloor.Flat(run.transform.position) - RunFloor.Flat(drop.transform.position)).magnitude;
-                    if (d <= best)
-                    {
-                        best = d;
-                        nearest = run;
-                    }
-                }
-                if (nearest == null) continue;
-                nearest.ServerAdd(drop.Item, drop.Count);
-                Telemetry($"loot_pickup jogador={nearest.OwnerId} item={LootSettings.Name(drop.Item)} qtd={drop.Count} " +
-                          $"valor={drop.Count * _loot.Value(drop.Item)} mochila={nearest.ServerBag.Value(_loot)}");
-                TelemetryLog.Write("loot_pickup", "jogador", nearest.OwnerId, "item", LootSettings.Name(drop.Item), "qtd", drop.Count,
-                    "valor", drop.Count * _loot.Value(drop.Item), "mochila", nearest.ServerBag.Value(_loot));
-                if (drop.Item == ItemId.Key) nearest.ServerNotice("Você pegou a chave do Tesouro");
-                drop.ServerMarkTaken();
-            }
-        }
-
         private void OnMonsterDied(Monster monster)
         {
             if (!Playing) return;
             Vector3 pos = monster.transform.position;
-            Drop(_loot.For(monster.Kind == MonsterKind.Archer ? LootSource.Archer : LootSource.Warrior), pos, monster.LogName);
+            LootSource source = monster.Kind == MonsterKind.Archer ? LootSource.Archer : LootSource.Warrior;
+            List<LootEntry> entries = Roll(source);
 
-            // A chave sai do último esqueleto da onda 2 da sala de Combate.
+            // A chave sai do último esqueleto da onda 2 da sala de Combate (dentro dos restos dele).
             MonsterDirector waves = MonsterDirector.Instance;
             if (!_keyDropped && waves != null && waves.Wave2Cleared)
             {
                 _keyDropped = true;
-                LootDrop.SpawnItem(_dropPrefab, Scatter(pos, 0.3f), ItemId.Key, 1);
+                entries.Add(LootEntry.OfResource(ItemId.Key, 1));
+                ContainerRules.Shuffle(entries, _rng);
                 Telemetry($"key_drop monstro={monster.LogName} pos={pos.x:F1},{pos.z:F1}");
                 TelemetryLog.Write("key_drop", "monstro", monster.LogName);
             }
+            SpawnLoot(entries, Scatter(pos, 0.3f), ContainerKind.Restos, "restos do esqueleto", monster.LogName);
         }
 
-        private void Drop(LootSettings.Table table, Vector3 center, string source)
+        /// <summary>Sorteia o conteúdo de um contêiner: recursos da tabela + itens com raridade, em ordem embaralhada.</summary>
+        private List<LootEntry> Roll(LootSource source)
         {
-            List<(ItemId Item, int Count)> rolled = LootRules.Roll(table, _rng);
-            for (int extra = 1; extra < FloorEvents.LootRolls(FloorEvents.For(DungeonNetwork.CurrentSeed)); extra++)
-                rolled.AddRange(LootRules.Roll(table, _rng)); // evento "Andar abençoado"
-            var parts = new List<string>();
-            foreach ((ItemId item, int count) in rolled)
+            LootSettings.Table table = _loot.For(source);
+            var entries = new List<LootEntry>();
+            int rolls = FloorEvents.LootRolls(FloorEvents.For(DungeonNetwork.CurrentSeed)); // "Andar abençoado" sorteia 2x
+            for (int r = 0; r < rolls; r++)
             {
-                LootDrop.SpawnItem(_dropPrefab, Scatter(center, 1f), item, count);
-                parts.Add($"{LootSettings.Name(item)}x{count}");
+                foreach ((ItemId item, int count) in LootRules.Roll(table, _rng)) entries.Add(LootEntry.OfResource(item, count));
+                foreach (ItemStack s in ContainerRules.RollItems(Catalog, source, _rng)) entries.Add(LootEntry.OfItem(s));
             }
-            Telemetry($"loot_drop fonte={source} itens={(parts.Count > 0 ? string.Join(",", parts) : "nada")}");
-            TelemetryLog.Write("loot_drop", "fonte", source, "itens", parts.Count > 0 ? string.Join(",", parts) : "nada");
+            ContainerRules.Shuffle(entries, _rng);
+            return entries;
         }
 
+        private ItemCatalog Catalog => _catalog != null ? _catalog : ItemCatalog.Defaults;
+
+        private LootDrop SpawnLoot(List<LootEntry> entries, Vector3 pos, ContainerKind kind, string label, string source)
+        {
+            string text = Describe(entries);
+            Telemetry($"loot_drop fonte={source} itens={text}");
+            TelemetryLog.Write("loot_drop", "fonte", source, "itens", text, "conteiner", kind.ToString());
+            if (entries.Count == 0) return null;
+            return LootDrop.SpawnContainer(_dropPrefab, pos, kind, entries, label);
+        }
+
+        /// <summary>Contêiner novo (itens largados, o que não coube). Usado pelo equipamento.</summary>
+        public void ServerSpawnContainer(Vector3 near, ContainerKind kind, List<LootEntry> entries, string label)
+        {
+            Vector3 pos = RunFloor.Flat(near);
+            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 2f, NavMesh.AllAreas)) pos = RunFloor.Flat(hit.position);
+            SpawnLoot(entries, pos, kind, label, label);
+        }
+
+        public string Describe(List<LootEntry> entries)
+        {
+            if (entries.Count == 0) return "nada";
+            var parts = new List<string>();
+            foreach (LootEntry e in entries)
+                parts.Add(e.IsResource ? $"{LootSettings.Name((ItemId)e.Resource)}x{e.Amount}" : $"{Catalog.Get(e.Item.Def)?.Id ?? "?"}:{e.Item.Rarity}x{e.Amount}");
+            return string.Join(",", parts);
+        }
+
+        /// <summary>Range de saque do servidor (com a folga do lag).</summary>
+        public float LootRange => _match.InteractRange + _match.InteractTolerance + 0.6f;
+
+        /// <summary>Pegar uma linha revelada (index) ou todas as reveladas (index = -1).</summary>
+        public void ServerTake(PlayerRun run, LootDrop drop, int index)
+        {
+            if (run == null || drop == null || drop.Taken || !Playing || run.Health.IsOut) return;
+            if (drop.Looter != run.OwnerId) return;
+            if ((RunFloor.Flat(run.transform.position) - RunFloor.Flat(drop.transform.position)).magnitude > LootRange) return;
+            int from = index < 0 ? 0 : index, to = index < 0 ? drop.RevealedCount - 1 : index;
+            PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
+            bool full = false;
+            for (int i = from; i <= to && i < drop.RevealedCount; i++)
+            {
+                LootEntry e = drop.Revealed[i];
+                if (e.Taken) continue;
+                if (e.IsResource)
+                {
+                    run.ServerAdd((ItemId)e.Resource, e.Amount);
+                    if (e.Resource == (byte)ItemId.Key) run.ServerNotice("Você pegou a chave do Tesouro");
+                }
+                else if (equipment == null || !equipment.ServerAddFound(e.Item))
+                {
+                    full = true;
+                    continue;
+                }
+                string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : Catalog.Get(e.Item.Def)?.Id ?? "?";
+                int value = e.IsResource ? e.Amount * _loot.Value((ItemId)e.Resource) : 0;
+                Telemetry($"loot_pickup jogador={run.OwnerId} item={name} raridade={e.Rarity} qtd={e.Amount} valor={value} mochila={run.ServerBag.Value(_loot)}");
+                TelemetryLog.Write("loot_pickup", "jogador", run.OwnerId, "item", name, "raridade", e.Rarity.ToString(), "qtd", e.Amount,
+                    "valor", value, "mochila", run.ServerBag.Value(_loot));
+                drop.ServerTakeEntry(i, out _);
+                if (drop.Taken) break;
+            }
+            if (full) run.ServerNotice("Mochila cheia");
+        }
         /// <summary>Ponto no chão perto de <paramref name="center"/> (no NavMesh, para não cair dentro de parede).</summary>
         private Vector3 Scatter(Vector3 center, float radius)
         {
@@ -223,12 +259,14 @@ namespace Game.Net
                 {
                     RunFloor.Chest chest = RunFloor.Chests[target.Index];
                     RunState.Instance.ServerOpenChest(target.Index);
-                    Vector3 toPlayer = RunFloor.Flat(run.transform.position - chest.Position);
-                    Vector3 front = RunFloor.Flat(chest.Position) + (toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : Vector3.forward) * 1.5f;
                     string name = chest.Treasure ? "bau_tesouro" : "bau_comum";
                     Telemetry($"chest_open jogador={run.OwnerId} bau={target.Index} tipo={name}");
                     TelemetryLog.Write("chest_open", "jogador", run.OwnerId, "bau", target.Index, "tipo", name);
-                    Drop(_loot.For(chest.Treasure ? LootSource.TreasureChest : LootSource.CommonChest), front, name);
+                    // O baú vira o contêiner (no lugar dele) e a revelação começa na hora.
+                    LootDrop box = SpawnLoot(Roll(chest.Treasure ? LootSource.TreasureChest : LootSource.CommonChest),
+                        RunFloor.Flat(chest.Position), ContainerKind.Bau, chest.Treasure ? "baú do tesouro" : "baú", name);
+                    if (box != null) box.ServerStartLoot(run);
+                    else run.ServerNotice("O baú estava vazio");
                     break;
                 }
                 case InteractKind.Door:
@@ -242,19 +280,11 @@ namespace Game.Net
                     Telemetry($"door_open jogador={run.OwnerId}");
                     TelemetryLog.Write("door_open", "jogador", run.OwnerId);
                     break;
-                case InteractKind.Backpack:
-                {
-                    LootDrop bag = target.Drop;
-                    int[] contents = bag.Contents ?? new int[LootSettings.ItemCount];
-                    run.ServerAddAll(contents);
-                    Telemetry($"backpack_pickup jogador={run.OwnerId} mochila=\"{bag.Label}\" valor={LootRules.Value(contents, _loot)} " +
-                              $"itens=\"{LootRules.Describe(contents)}\"");
-                    TelemetryLog.Write("backpack_pickup", "jogador", run.OwnerId, "mochila", bag.Label, "valor", LootRules.Value(contents, _loot),
-                        "itens", contents);
-                    run.ServerNotice($"Pegou a {bag.Label}: {LootRules.Describe(contents)}");
-                    bag.ServerMarkTaken();
+                case InteractKind.Loot:
+                    target.Drop.ServerStartLoot(run);
+                    Telemetry($"loot_open jogador={run.OwnerId} conteiner=\"{target.Drop.Label}\" revelados={target.Drop.RevealedCount}/{target.Drop.Total}");
+                    TelemetryLog.Write("loot_open", "jogador", run.OwnerId, "conteiner", target.Drop.Label, "tipo", target.Drop.Kind.ToString());
                     break;
-                }
             }
         }
 
@@ -265,15 +295,19 @@ namespace Game.Net
             string cause = Combatants.Name(attacker);
             int[] contents = run.ServerTakeAll();
             int value = LootRules.Value(contents, _loot);
+            PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
+            List<ItemStack> items = equipment != null ? equipment.ServerTakeBackpack() : new List<ItemStack>();
             TelemetryLog.Write("player_death", "vitima", run.OwnerId, "assassino", cause, "assassino_tipo", TelemetryLog.Kind(attacker),
                 "arma", weapon, "familia", TelemetryJson.WeaponFamily(weapon), "valor_perdido", value, "itens", contents);
             Telemetry($"player_death jogador={run.OwnerId} causa={cause} arma={weapon} valor_perdido={value} itens=\"{LootRules.Describe(contents)}\"");
-            bool any = false;
-            foreach (int c in contents) any |= c > 0;
-            if (!any) return;
-            Vector3 pos = RunFloor.Flat(run.transform.position);
-            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 2f, NavMesh.AllAreas)) pos = RunFloor.Flat(hit.position);
-            LootDrop.SpawnBackpack(_dropPrefab, pos, contents, $"mochila do jogador {run.OwnerId}");
+            // A mochila de quem morreu vira um contêiner: recursos + itens não equipados (o equipamento fica; Etapa C).
+            var entries = new List<LootEntry>();
+            for (int i = 0; i < contents.Length; i++)
+                if (contents[i] > 0) entries.Add(LootEntry.OfResource((ItemId)i, contents[i]));
+            foreach (ItemStack s in items) entries.Add(LootEntry.OfItem(s));
+            if (entries.Count == 0) return;
+            ContainerRules.Shuffle(entries, _rng);
+            ServerSpawnContainer(run.transform.position, ContainerKind.Mochila, entries, $"mochila de {run.PlayerName}");
         }
 
         public void ServerExtract(PlayerRun run)
@@ -362,6 +396,9 @@ namespace Game.Net
             {
                 if (run == null) continue;
                 run.ServerReset();
+                PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
+                if (equipment != null) equipment.ServerGiveStartingKit();
+                run.Health.Motor.ServerResetAbilities();
                 run.Health.ServerRevive();
                 Debug.Log($"[Partida] jogador={run.OwnerId} na Entrada, mochila vazia");
             }

@@ -30,12 +30,14 @@ namespace Game.Net
             public bool Dodge;
             /// <summary>Botão esquerdo apertado neste tick.</summary>
             public bool Attack;
-            /// <summary>Botão direito segurado.</summary>
+            /// <summary>Botão direito segurado: habilidade da arma (espada: bloqueio; cajado: Barreira provisória).</summary>
             public bool Block;
-            /// <summary>Troca de arma pedida neste tick: 0 = nenhuma, 1 = espada e escudo, 2 = cajado.</summary>
-            public byte WeaponRequest;
-            /// <summary>Magia pedida neste tick (Q/E/R).</summary>
-            public Spell Spell;
+            /// <summary>Q neste tick: habilidade da armadura.</summary>
+            public bool Armor;
+            /// <summary>E neste tick: Relíquia.</summary>
+            public bool Relic;
+            /// <summary>Tecla 1–5 neste tick (0 = nenhuma): consumível da bolsa.</summary>
+            public byte UseSlot;
             /// <summary>Distância até o ponto do chão sob o cursor (alvo da bola de fogo).</summary>
             public float AimDistance;
             private uint _tick;
@@ -57,13 +59,14 @@ namespace Game.Net
             public int AttackCooldownTicks;
             public int ComboIndex;
             public int TicksSinceAttack;
-            public Weapon Weapon;
-            public int SwitchTicksLeft;
             public int StaffCooldownTicks;
-            public int FireballCooldownTicks;
-            public int FrostCooldownTicks;
-            public int HealCooldownTicks;
             public int SlowTicksLeft;
+            public int ArmorCooldownTicks;
+            public int ArmorActiveTicks;
+            public int RelicCooldownTicks;
+            public int RelicActiveTicks;
+            public int ItemCooldownTicks;
+            public EquipStats Stats;
             private uint _tick;
 
             public void Dispose() { }
@@ -88,13 +91,15 @@ namespace Game.Net
         private int _ticksSinceAttack = int.MaxValue / 2;
         private bool _blocking;
         private bool _dead;
-        private Weapon _weapon = Weapon.SwordAndShield;
-        private int _switchTicksLeft;
         private int _staffCooldownTicks;
-        private int _fireballCooldownTicks;
-        private int _frostCooldownTicks;
-        private int _healCooldownTicks;
         private int _slowTicksLeft;
+        private int _armorCooldownTicks;
+        private int _armorActiveTicks;
+        private int _relicCooldownTicks;
+        private int _relicActiveTicks;
+        private int _itemCooldownTicks;
+        private EquipStats _stats = EquipStats.Default;
+        private PlayerEquipment _equipment;
         private PlayerMagic _magic;
         private MoveInput _lastTickedInput;
         private readonly System.Collections.Generic.List<Vector3> _bodies = new();
@@ -104,22 +109,28 @@ namespace Game.Net
         private float _ownerAimDistance = 12f;
         private bool _dodgeQueued;
         private bool _attackQueued;
-        private byte _weaponQueued;
-        private Spell _spellQueued;
+        private bool _armorQueued;
+        private bool _relicQueued;
+        private byte _slotQueued;
+
+        /// <summary>Uma janela (inventário, saque) está usando o mouse: sem ataque, habilidades nem esquiva (andar continua).</summary>
+        public static bool InputBlocked;
 
         public CombatSettings Combat => _combat != null ? _combat : CombatSettings.Defaults;
-        public Weapon CurrentWeapon => _weapon;
-        public bool IsSwitchingWeapon => _switchTicksLeft > 0;
+        public Weapon CurrentWeapon => _stats.Weapon;
+        public EquipStats Stats => _stats;
         public bool IsSlowed => _slowTicksLeft > 0;
 
-        /// <summary>Recarga restante de uma magia, em segundos (HUD).</summary>
-        public float SpellCooldownSeconds(Spell spell) => TicksToSeconds(spell switch
-        {
-            Spell.Fireball => _fireballCooldownTicks,
-            Spell.Frost => _frostCooldownTicks,
-            Spell.Heal => _healCooldownTicks,
-            _ => 0,
-        });
+        /// <summary>Passos de Sombra ativo: monstros não escolhem este jogador como alvo.</summary>
+        public bool IsHidden => _armorActiveTicks > 0 && _stats.ArmorAbility == ArmorAbility.PassosDeSombra && !_dead;
+        /// <summary>Pele de Pedra ativa: recebe metade do dano.</summary>
+        public float DamageTakenMultiplier =>
+            _armorActiveTicks > 0 && _stats.ArmorAbility == ArmorAbility.PeleDePedra ? AbilityRules.StoneSkinDamageTaken : 1f;
+        public bool ArmorActive => _armorActiveTicks > 0;
+        public bool RelicActive => _relicActiveTicks > 0;
+        public float ArmorCooldownSeconds => TicksToSeconds(_armorCooldownTicks);
+        public float RelicCooldownSeconds => TicksToSeconds(_relicCooldownTicks);
+        public float ItemCooldownSeconds => TicksToSeconds(_itemCooldownTicks);
 
         private float TicksToSeconds(int ticks) => TimeManager != null ? ticks * (float)TimeManager.TickDelta : 0f;
         /// <summary>Escudo erguido (vale em todos os clientes, pois o input é encaminhado).</summary>
@@ -128,7 +139,7 @@ namespace Game.Net
         /// <summary>Esquivando agora (animação).</summary>
         public bool IsDodging => _dodgeTicksLeft > 0;
         /// <summary>Recarga restante da esquiva, em segundos (para HUD no futuro).</summary>
-        public float DodgeCooldownSeconds => _dodgeCooldownTicks * (float)TimeManager.TickDelta;
+        public float DodgeCooldownSeconds => TicksToSeconds(_dodgeCooldownTicks);
 
         /// <summary>Um golpe começou (índice do combo). No dono vem da predição; nos outros, do servidor.</summary>
         public event Action<int> Swung;
@@ -138,6 +149,7 @@ namespace Game.Net
             _controller = GetComponent<CharacterController>();
             _health = GetComponent<PlayerHealth>();
             _magic = GetComponent<PlayerMagic>();
+            _equipment = GetComponent<PlayerEquipment>();
             SetTickCallbacks(TickCallback.Tick | TickCallback.PostTick);
         }
 
@@ -155,18 +167,20 @@ namespace Game.Net
 
         private void Update()
         {
-            if (!IsOwner) return;
+            if (!IsOwner || InputBlocked) return;
             // Um toque rápido pode cair entre dois ticks: guarda até o próximo tick.
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) _dodgeQueued = true;
             if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) _attackQueued = true;
 
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.digit1Key.wasPressedThisFrame) _weaponQueued = 1;
-            if (kb.digit2Key.wasPressedThisFrame) _weaponQueued = 2;
-            if (kb.qKey.wasPressedThisFrame) _spellQueued = Spell.Fireball;
-            if (kb.eKey.wasPressedThisFrame) _spellQueued = Spell.Frost;
-            if (kb.rKey.wasPressedThisFrame) _spellQueued = Spell.Heal;
+            if (kb.qKey.wasPressedThisFrame) _armorQueued = true;
+            if (kb.eKey.wasPressedThisFrame) _relicQueued = true;
+            if (kb.digit1Key.wasPressedThisFrame) _slotQueued = 1;
+            if (kb.digit2Key.wasPressedThisFrame) _slotQueued = 2;
+            if (kb.digit3Key.wasPressedThisFrame) _slotQueued = 3;
+            if (kb.digit4Key.wasPressedThisFrame) _slotQueued = 4;
+            if (kb.digit5Key.wasPressedThisFrame) _slotQueued = 5;
         }
 
         protected override void TimeManager_OnTick() => SimulateMove(BuildInput());
@@ -208,12 +222,13 @@ namespace Game.Net
 
             var input = new MoveInput
             {
-                Dodge = _dodgeQueued, Attack = _attackQueued, WeaponRequest = _weaponQueued, Spell = _spellQueued,
+                Dodge = _dodgeQueued, Attack = _attackQueued, Armor = _armorQueued, Relic = _relicQueued, UseSlot = _slotQueued,
             };
             _dodgeQueued = false;
             _attackQueued = false;
-            _weaponQueued = 0;
-            _spellQueued = Spell.None;
+            _armorQueued = false;
+            _relicQueued = false;
+            _slotQueued = 0;
 
             Keyboard kb = Keyboard.current;
             if (kb != null)
@@ -225,7 +240,7 @@ namespace Game.Net
                 Vector3 world = IsoMath.ScreenToWorld(screen, IsoMath.ViewYaw);
                 input.Move = new Vector2(world.x, world.z);
             }
-            input.Block = Mouse.current != null && Mouse.current.rightButton.isPressed;
+            input.Block = !InputBlocked && Mouse.current != null && Mouse.current.rightButton.isPressed;
 
             if (TryGetMouseAim(out Vector2 aim, out float aimDistance))
             {
@@ -286,14 +301,26 @@ namespace Game.Net
                 AttackCooldownTicks = _attackCooldownTicks,
                 ComboIndex = _comboIndex,
                 TicksSinceAttack = _ticksSinceAttack,
-                Weapon = _weapon,
-                SwitchTicksLeft = _switchTicksLeft,
                 StaffCooldownTicks = _staffCooldownTicks,
-                FireballCooldownTicks = _fireballCooldownTicks,
-                FrostCooldownTicks = _frostCooldownTicks,
-                HealCooldownTicks = _healCooldownTicks,
                 SlowTicksLeft = _slowTicksLeft,
+                ArmorCooldownTicks = _armorCooldownTicks,
+                ArmorActiveTicks = _armorActiveTicks,
+                RelicCooldownTicks = _relicCooldownTicks,
+                RelicActiveTicks = _relicActiveTicks,
+                ItemCooldownTicks = _itemCooldownTicks,
+                Stats = _stats,
             });
+        }
+
+        /// <summary>Equipamento mudou (servidor). Vai a todos pelo reconcile.</summary>
+        [Server]
+        internal void ServerSetEquipStats(EquipStats stats) => _stats = stats;
+
+        /// <summary>Partida nova: zera recargas e efeitos das habilidades.</summary>
+        [Server]
+        internal void ServerResetAbilities()
+        {
+            _armorCooldownTicks = _armorActiveTicks = _relicCooldownTicks = _relicActiveTicks = _itemCooldownTicks = 0;
         }
 
         /// <summary>Lentidão da rajada de gelo, aplicada pelo servidor. Vai ao dono pelo reconcile.</summary>
@@ -326,8 +353,9 @@ namespace Game.Net
                     input.Block = recent && _lastTickedInput.Block;
                     input.Dodge = false;
                     input.Attack = false;
-                    input.Spell = Spell.None;
-                    input.WeaponRequest = 0;
+                    input.Armor = false;
+                    input.Relic = false;
+                    input.UseSlot = 0;
                 }
             }
 
@@ -335,33 +363,25 @@ namespace Game.Net
             if (_dodgeCooldownTicks > 0) _dodgeCooldownTicks--;
             if (_attackCooldownTicks > 0) _attackCooldownTicks--;
             if (_ticksSinceAttack < int.MaxValue / 2) _ticksSinceAttack++;
-            if (_switchTicksLeft > 0) _switchTicksLeft--;
             if (_staffCooldownTicks > 0) _staffCooldownTicks--;
-            if (_fireballCooldownTicks > 0) _fireballCooldownTicks--;
-            if (_frostCooldownTicks > 0) _frostCooldownTicks--;
-            if (_healCooldownTicks > 0) _healCooldownTicks--;
             if (_slowTicksLeft > 0) _slowTicksLeft--;
+            if (_armorCooldownTicks > 0) _armorCooldownTicks--;
+            if (_armorActiveTicks > 0) _armorActiveTicks--;
+            if (_relicCooldownTicks > 0) _relicCooldownTicks--;
+            if (_relicActiveTicks > 0) _relicActiveTicks--;
+            if (_itemCooldownTicks > 0) _itemCooldownTicks--;
 
             if (_dead)
             {
                 _blocking = false;
                 _dodgeTicksLeft = 0;
+                _armorActiveTicks = 0;
                 return; // morto: sem controle e sem colisão até renascer
             }
 
             MagicSettings magic = _magic != null ? _magic.Settings : MagicSettings.Defaults;
-
-            // Troca de arma: leva um tempo, durante o qual não golpeia, não bloqueia e não lança magia.
-            if (input.WeaponRequest == 1 || input.WeaponRequest == 2)
-            {
-                var requested = (Weapon)(input.WeaponRequest - 1);
-                if (requested != _weapon)
-                {
-                    _weapon = requested;
-                    _switchTicksLeft = DodgeRules.SecondsToTicks(magic.WeaponSwitchSeconds, delta);
-                }
-            }
-            bool switching = _switchTicksLeft > 0;
+            Weapon weapon = _stats.Weapon;
+            bool authoritative = IsServerStarted && !state.ContainsReplayed();
 
             // Mira: gira na hora para a direção pedida; inválida ou zero mantém a atual.
             Vector3 facing = transform.forward;
@@ -370,19 +390,31 @@ namespace Game.Net
                 transform.rotation = Quaternion.LookRotation(new Vector3(aim.x, 0f, aim.y), Vector3.up);
 
             bool dodging = _dodgeTicksLeft > 0;
-            _blocking = input.Block && !dodging && !switching && _weapon == Weapon.SwordAndShield;
+            // Direito: habilidade da arma. Espada: bloqueio. Cajado: Barreira (provisória, mesmo efeito frontal).
+            _blocking = input.Block && !dodging;
 
-            if (input.Dodge && !_blocking && DodgeRules.CanStart(_dodgeTicksLeft, _dodgeCooldownTicks))
+            // Espaço: esquiva das botas (sem botas, sem esquiva). Botas melhores recarregam mais rápido.
+            if (input.Dodge && _stats.HasBoots && !_blocking && DodgeRules.CanStart(_dodgeTicksLeft, _dodgeCooldownTicks))
             {
                 _dodgeDirection = DodgeRules.Direction(input.Move, transform.forward);
                 _dodgeTicksLeft = DodgeRules.DurationTicks(delta);
-                _dodgeCooldownTicks = DodgeRules.CooldownTicks(delta);
+                _dodgeCooldownTicks = AbilityRules.DodgeCooldownTicks(DodgeRules.CooldownTicks(delta), _stats.BootsMultiplier);
                 dodging = true;
             }
 
-            if (input.Attack && !switching)
+            if (input.Armor) TryArmor(delta, authoritative);
+            if (input.Relic) TryRelic(delta);
+            if (input.UseSlot >= 1 && input.UseSlot <= 5 && _itemCooldownTicks <= 0 && !dodging)
             {
-                if (_weapon == Weapon.SwordAndShield)
+                _itemCooldownTicks = DodgeRules.SecondsToTicks(AbilityRules.ItemCooldown, delta);
+                // Quem tem o item é o servidor: se não tinha, a recarga volta a zero no próximo reconcile.
+                if (authoritative && (_equipment == null || !_equipment.ServerUseBag(input.UseSlot - 1, input.AimDistance)))
+                    _itemCooldownTicks = 0;
+            }
+
+            if (input.Attack)
+            {
+                if (weapon == Weapon.SwordAndShield)
                 {
                     if (CombatRules.CanAttack(_attackCooldownTicks, _blocking, dodging, _dead))
                         StartSwing(combat, delta, state);
@@ -394,8 +426,6 @@ namespace Game.Net
                 }
             }
 
-            if (input.Spell != Spell.None)
-                TryCast(input.Spell, input.AimDistance, switching || dodging, magic, delta, state);
 
             Vector3 horizontal;
             if (_dodgeTicksLeft > 0)
@@ -408,6 +438,8 @@ namespace Game.Net
                 // Nunca confiar no cliente: módulo limitado a 1 e NaN descartado.
                 horizontal = PlayerMovement.HorizontalVelocity(input.Move);
                 if (_blocking) horizontal *= combat.BlockSpeedMultiplier;
+                horizontal *= _stats.MoveMultiplier > 0f ? _stats.MoveMultiplier : 1f;
+                if (IsHidden) horizontal *= AbilityRules.ShadowStepsSpeed;
                 horizontal *= MagicRules.SlowMultiplier(_slowTicksLeft, magic.FrostSlow);
             }
 
@@ -425,15 +457,54 @@ namespace Game.Net
             _controller.Move(step);
         }
 
-        /// <summary>
-        /// Magia: a recarga é prevista aqui (estado reconciliado). A mana é do servidor: o cliente usa o valor
-        /// sincronizado para prever, e o servidor confere de novo; se recusar, o reconcile desfaz a recarga.
-        /// </summary>
-        private void TryCast(Spell spell, float aimDistance, bool busy, MagicSettings magic, float delta, ReplicateState state)
+        /// <summary>Q: habilidade da armadura (recarga prevista; o efeito no mundo, como o Grito, só no servidor).</summary>
+        private void TryArmor(float delta, bool authoritative)
+        {
+            ArmorAbility a = _stats.ArmorAbility;
+            if (a == ArmorAbility.Nenhuma || _armorCooldownTicks > 0) return;
+            _armorCooldownTicks = DodgeRules.SecondsToTicks(AbilityRules.ArmorCooldown(a), delta);
+            _armorActiveTicks = DodgeRules.SecondsToTicks(AbilityRules.ArmorDuration(a, _stats.ArmorMultiplier), delta);
+            if (!authoritative) return;
+            if (a == ArmorAbility.Grito)
+            {
+                float slow = AbilityRules.ShoutSlowSeconds * _stats.ArmorMultiplier;
+                foreach (ICombatant target in Combatants.Snapshot())
+                {
+                    if (target == null || target.IsDead || target.Team == Teams.Players) continue;
+                    if ((target.transform.position - transform.position).sqrMagnitude > AbilityRules.ShoutRadius * AbilityRules.ShoutRadius) continue;
+                    target.ServerApplySlow(slow);
+                }
+            }
+            Debug.Log($"[Habilidade] armadura={a} jogador={OwnerId}");
+            TelemetryLog.Write("ability", "jogador", OwnerId, "tecla", "Q", "habilidade", a.ToString());
+            ObserversAbility(0, (byte)a);
+        }
+
+        /// <summary>E: Relíquia. Efeito visual no cliente (lanterna, sino); a duração vai no estado.</summary>
+        private void TryRelic(float delta)
+        {
+            RelicAbility r = _stats.RelicAbility;
+            if (r == RelicAbility.Nenhuma || _relicCooldownTicks > 0) return;
+            _relicCooldownTicks = DodgeRules.SecondsToTicks(AbilityRules.RelicCooldown(r), delta);
+            _relicActiveTicks = DodgeRules.SecondsToTicks(AbilityRules.RelicDuration(r, _stats.RelicMultiplier), delta);
+            if (IsServerStarted)
+            {
+                TelemetryLog.Write("ability", "jogador", OwnerId, "tecla", "E", "habilidade", r.ToString());
+                if (LogPositions) Debug.Log($"[Habilidade] reliquia={r} jogador={OwnerId}");
+            }
+        }
+
+        /// <summary>Habilidade usada (0 = armadura, 1 = relíquia): efeito na tela de todos.</summary>
+        public event Action<int, byte> AbilityUsed;
+
+        [ObserversRpc(RunLocally = true)]
+        private void ObserversAbility(int kind, byte ability) => AbilityUsed?.Invoke(kind, ability);
+
+        private void UnusedTryCast(Spell spell, float aimDistance, bool busy, MagicSettings magic, float delta, ReplicateState state)
         {
             ref int cooldown = ref SpellCooldown(spell);
             float mana = _magic != null ? _magic.Mana : 0f;
-            CastResult result = MagicRules.CanCast(spell, _weapon, _dead, busy, cooldown, mana, magic.ManaCost(spell));
+            CastResult result = MagicRules.CanCast(spell, _stats.Weapon, _dead, busy, cooldown, mana, magic.ManaCost(spell));
 
             bool authoritative = IsServerStarted && !state.ContainsReplayed();
             if (result == CastResult.Ok)
@@ -456,9 +527,6 @@ namespace Game.Net
         {
             switch (spell)
             {
-                case Spell.Fireball: return ref _fireballCooldownTicks;
-                case Spell.Frost: return ref _frostCooldownTicks;
-                case Spell.Heal: return ref _healCooldownTicks;
                 default:
                     _noSpellCooldown = 0;
                     return ref _noSpellCooldown;
@@ -499,7 +567,8 @@ namespace Game.Net
                 if (!CombatRules.IsInSwingArea(origin, forward, targetPos, combat.SwordRange, combat.SwordArcDegrees))
                     continue;
 
-                int damage = CombatRules.DamageAfterBlock(combat.SwordDamage, target.IsBlocking,
+                int baseDamage = Mathf.RoundToInt(combat.SwordDamage * (_stats.WeaponMultiplier > 0f ? _stats.WeaponMultiplier : 1f));
+                int damage = CombatRules.DamageAfterBlock(baseDamage, target.IsBlocking,
                     targetPos, target.transform.forward, origin, combat.BlockFrontalAngle, combat.BlockReduction);
                 target.ServerTakeDamage(damage, _health, SwordName);
             }
@@ -518,13 +587,14 @@ namespace Game.Net
             _attackCooldownTicks = state.AttackCooldownTicks;
             _comboIndex = state.ComboIndex;
             _ticksSinceAttack = state.TicksSinceAttack;
-            _weapon = state.Weapon;
-            _switchTicksLeft = state.SwitchTicksLeft;
             _staffCooldownTicks = state.StaffCooldownTicks;
-            _fireballCooldownTicks = state.FireballCooldownTicks;
-            _frostCooldownTicks = state.FrostCooldownTicks;
-            _healCooldownTicks = state.HealCooldownTicks;
             _slowTicksLeft = state.SlowTicksLeft;
+            _armorCooldownTicks = state.ArmorCooldownTicks;
+            _armorActiveTicks = state.ArmorActiveTicks;
+            _relicCooldownTicks = state.RelicCooldownTicks;
+            _relicActiveTicks = state.RelicActiveTicks;
+            _itemCooldownTicks = state.ItemCooldownTicks;
+            _stats = state.Stats;
 
             // O CharacterController guarda a posição física à parte: desligar antes de mover o Transform.
             _controller.enabled = false;

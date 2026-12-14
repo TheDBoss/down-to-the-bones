@@ -16,6 +16,7 @@ GameObject:
   - component: {fileID: 7182856580900600156}
   - component: {fileID: 6003622479174184819}
   - component: {fileID: 6581046014489221208}
+  - component: {fileID: 991149934337624378}
   - component: {fileID: 7157210835057297090}
   - component: {fileID: 6196798315801877297}
   m_Layer: 0
@@ -202,6 +203,22 @@ MonoBehaviour:
   _componentIndexCache: 255
   _addedNetworkObject: {fileID: 5803578360149989920}
   _networkObjectCache: {fileID: 0}
+--- !u!114 &991149934337624378
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2775296789360612077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c9520f19fa94ce43885520bf54a30c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Net::Game.Net.PlayerEquipment
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 5803578360149989920}
+  _networkObjectCache: {fileID: 0}
+  _catalog: {fileID: 11400000, guid: d72e728d76f40d949ac4fa981cc3c34d, type: 2}
 --- !u!114 &7157210835057297090
 MonoBehaviour:
   m_ObjectHideFlags: 0

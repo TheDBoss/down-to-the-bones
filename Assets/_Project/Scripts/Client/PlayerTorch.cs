@@ -39,6 +39,7 @@ namespace Game.Client
         }
 
         private PlayerHealth _health;
+        private PlayerMotor _motor;
 
         private void Update()
         {
@@ -53,8 +54,12 @@ namespace Game.Client
             if (_light.shadows != shadows) _light.shadows = shadows;
 
             float noise = Mathf.PerlinNoise(_seed, Time.time * 6f) - 0.5f; // -0,5..0,5
-            _light.intensity = s.TorchIntensity * (1f + noise * 2f * s.TorchFlicker);
-            _light.range = s.TorchRange;
+            // Relíquia Lanterna (E): a tocha alcança bem mais longe enquanto dura.
+            if (_motor == null) _motor = GetComponent<PlayerMotor>();
+            bool lantern = _motor != null && _motor.RelicActive && _motor.Stats.RelicAbility == Game.Shared.RelicAbility.Lanterna;
+            float target = s.TorchRange * (lantern ? Game.Shared.AbilityRules.LanternRangeMultiplier : 1f);
+            _light.intensity = s.TorchIntensity * (lantern ? 1.4f : 1f) * (1f + noise * 2f * s.TorchFlicker);
+            _light.range = Mathf.MoveTowards(_light.range, target, Time.deltaTime * 25f);
         }
     }
 }

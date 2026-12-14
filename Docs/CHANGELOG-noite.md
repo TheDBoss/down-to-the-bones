@@ -47,3 +47,15 @@ Não deu para separar um commit por item: os arquivos se cruzam e o limite de us
 - **Por quê:** na rodada 2, ninguém extraía e as partidas acabavam por tempo.
 - **Testar:** `powershell -File Tools\headless-test.ps1 -Seconds 905 -Extra "-matchlimit 300"` e depois `Tools\long-test-report.ps1`. Resultado: 9/9 partidas com extração, 0 exceções, sem dessincronização.
 - **Incompleto:** nada conhecido.
+
+## Etapa A: equipamento, controles e loot em contêiner
+
+- **O que mudou:** itens com raridade (Comum a Sazonal, ×1,09 por cor), uma arma só, e espaços de Armadura, Botas, Relíquia, Bolsa (1–5), Mochila e Bolso mágico. O servidor valida tudo.
+  - Controles novos: botão direito (bloqueio ou Barreira), Q armadura, E relíquia, Espaço botas, 1–5 consumíveis, Tab/I inventário.
+  - Loot sempre em contêiner (restos, baú, mochila), com revelação um por um estilo jackpot.
+  - Detalhes em `Docs/etapa-a-equipamento.md`.
+- **Por quê:** decisões de 14/12 (brief da Etapa A e pedido do Luiz sobre o loot).
+- **Testes:** EditMode 76/76.
+  - Headless de 10 min com -lag 150: 5 partidas, todas com extração; 0 exceções; [Sync] igual nos 3 processos; memória estável.
+  - 189 itens revelados, 12 revelações interrompidas por dano, 52 habilidades e 14 consumíveis usados, 14 trocas de equipamento.
+- **Extra:** opção `-mute` (desliga o som), não usada pelos scripts.

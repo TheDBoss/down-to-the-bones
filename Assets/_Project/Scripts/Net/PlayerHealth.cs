@@ -21,12 +21,14 @@ namespace Game.Net
 
         private readonly SyncVar<int> _health = new(100);
         private readonly SyncVar<bool> _dead = new(false);
+        /// <summary>Vida extra da armadura (Etapa A).</summary>
+        private readonly SyncVar<int> _bonusHealth = new(0);
 
         private PlayerMotor _motor;
         private PlayerRun _run;
 
         public int Health => _health.Value;
-        public int MaxHealth => _motor.Combat.MaxHealth;
+        public int MaxHealth => _motor.Combat.MaxHealth + _bonusHealth.Value;
         public bool IsDead => _dead.Value;
         /// <summary>Morto, extraído ou esperando o recomeço: não é alvo, não leva dano, não anda.</summary>
         public bool IsOut => _dead.Value || (_run != null && _run.IsOut);
@@ -122,12 +124,26 @@ namespace Game.Net
         /// <summary>Morto ou fora da partida: o motor ignora input e desliga a colisão.</summary>
         internal void RefreshMotor() => _motor.SetDead(IsOut);
 
+        /// <summary>Troca de armadura: muda a vida máxima (ganha a diferença; se diminuir, corta o excesso).</summary>
+        [Server]
+        public void ServerSetBonusHealth(int bonus)
+        {
+            if (bonus == _bonusHealth.Value) return;
+            int diff = bonus - _bonusHealth.Value;
+            _bonusHealth.Value = bonus;
+            if (IsDead) return;
+            _health.Value = Mathf.Clamp(_health.Value + Mathf.Max(0, diff), 1, MaxHealth);
+        }
+
         /// <summary>Aplica dano já calculado (escudo incluído). Só no servidor.</summary>
         [Server]
         public void ServerTakeDamage(int damage, ICombatant attacker, string weapon)
         {
             if (IsOut || damage <= 0) return;
+            // Pele de Pedra (Q da armadura média): metade do dano enquanto ativa.
+            damage = Mathf.Max(1, Mathf.RoundToInt(damage * _motor.DamageTakenMultiplier));
             if (_run != null) _run.ServerOnDamaged();
+            LootDrop.ServerInterruptLooter(OwnerId); // dano interrompe o saque
 
             _health.Value = CombatRules.ApplyDamage(_health.Value, damage);
             Debug.Log($"[Combate] dano atacante={Id(attacker)} vitima={OwnerId} arma={weapon} dano={damage} vida={_health.Value}");

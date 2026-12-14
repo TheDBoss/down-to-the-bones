@@ -24,7 +24,8 @@ namespace Game.Net
         None,
         Chest,
         Door,
-        Backpack,
+        /// <summary>Contêiner de loot: baú aberto, restos, mochila.</summary>
+        Loot,
     }
 
     public struct InteractTarget
@@ -47,6 +48,13 @@ namespace Game.Net
     {
         public static readonly List<PlayerRun> All = new();
         public static PlayerRun Local { get; private set; }
+
+        public static PlayerRun Find(int ownerId)
+        {
+            foreach (PlayerRun r in All)
+                if (r != null && r.OwnerId == ownerId) return r;
+            return null;
+        }
 
         private readonly SyncList<int> _bag = new();
         private readonly SyncVar<RunStatus> _status = new(RunStatus.Playing);
@@ -155,6 +163,32 @@ namespace Game.Net
         private void ServerInteract()
         {
             if (RunDirector.Instance != null) RunDirector.Instance.ServerInteract(this);
+        }
+
+        /// <summary>Pegar um item revelado do contêiner (index) ou todos os revelados (-1).</summary>
+        public void RequestTake(LootDrop drop, int index)
+        {
+            if (!IsOwner || drop == null) return;
+            ServerTakeLoot(drop, index);
+        }
+
+        /// <summary>Fechar a janela de saque (a revelação para; continua de onde parou ao reabrir).</summary>
+        public void RequestStopLoot(LootDrop drop)
+        {
+            if (!IsOwner || drop == null) return;
+            ServerStopLoot(drop);
+        }
+
+        [ServerRpc]
+        private void ServerTakeLoot(LootDrop drop, int index)
+        {
+            if (RunDirector.Instance != null) RunDirector.Instance.ServerTake(this, drop, index);
+        }
+
+        [ServerRpc]
+        private void ServerStopLoot(LootDrop drop)
+        {
+            if (drop != null && drop.Looter == OwnerId) drop.ServerStopLoot("fechou");
         }
 
         private void OnTick()
@@ -308,14 +342,14 @@ namespace Game.Net
 
             foreach (LootDrop drop in LootDrop.All)
             {
-                if (drop == null || !drop.IsBackpack || drop.Taken) continue;
-                float d = (RunFloor.Flat(drop.transform.position) - pos).magnitude;
+                if (drop == null || drop.Taken || !drop.HasLoot) continue;
+                float d = (RunFloor.Flat(drop.transform.position) - pos).magnitude - (drop.Kind == ContainerKind.Bau ? 0.9f : 0f);
                 if (d > range || d >= best) continue;
                 best = d;
                 target = new InteractTarget
                 {
-                    Kind = InteractKind.Backpack, Drop = drop, Position = drop.transform.position,
-                    Label = string.IsNullOrEmpty(drop.Label) ? "F: pegar a mochila" : $"F: pegar a {drop.Label}",
+                    Kind = InteractKind.Loot, Drop = drop, Position = drop.transform.position,
+                    Label = $"F: saquear {(string.IsNullOrEmpty(drop.Label) ? "o contêiner" : drop.Label)}",
                 };
             }
             return target.Kind != InteractKind.None;

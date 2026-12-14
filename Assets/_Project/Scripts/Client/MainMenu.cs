@@ -71,7 +71,7 @@ namespace Game.Client
         private void Update()
         {
             Keyboard kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && Connected) _inGameMenu = !_inGameMenu;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && Connected && !InventoryScreen.IsOpen) _inGameMenu = !_inGameMenu;
             if (!Connected) _inGameMenu = false;
         }
 

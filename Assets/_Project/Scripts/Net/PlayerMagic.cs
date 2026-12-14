@@ -60,7 +60,7 @@ namespace Game.Net
             Vector3 origin = CastOrigin;
             Vector3 dir = Flat(transform.forward);
             int id = ServerProjectiles.Spawn(this, _health, ProjectileKind.Staff, origin, dir, s.ProjectileSpeed, s.StaffRange,
-                s.ProjectileRadius, s.StaffDamage, 0f, "cajado");
+                s.ProjectileRadius, Mathf.RoundToInt(s.StaffDamage * _motor.Stats.WeaponMultiplier), 0f, "cajado");
             ObserversProjectileFired(id, ProjectileKind.Staff, origin, dir, s.ProjectileSpeed, s.StaffRange);
         }
 
@@ -99,6 +99,23 @@ namespace Game.Net
             Debug.Log($"[Magia] lancada magia={spell} jogador={OwnerId} mana={_mana.Value:F0}");
             return true;
         }
+
+        /// <summary>Pergaminho de bola de fogo (consumível, Etapa A): sem mana, dano pela raridade do pergaminho.</summary>
+        [Server]
+        internal void ServerCastFireballScroll(int damage, float aimDistance)
+        {
+            MagicSettings s = Settings;
+            Vector3 origin = CastOrigin;
+            Vector3 forward = Flat(transform.forward);
+            float distance = MagicRules.ClampTargetDistance(aimDistance, s.FireballMaxRange);
+            int id = ServerProjectiles.Spawn(this, _health, ProjectileKind.Fireball, origin, forward, s.ProjectileSpeed, distance,
+                s.ProjectileRadius, damage, s.FireballRadius, "pergaminho_fogo");
+            ObserversProjectileFired(id, ProjectileKind.Fireball, origin, forward, s.ProjectileSpeed, distance);
+        }
+
+        /// <summary>Efeito visual de cura (poção).</summary>
+        [Server]
+        internal void ServerHealEffect(float seconds) => ObserversHeal(seconds);
 
         private void ServerFrost(MagicSettings s, Vector3 forward)
         {
