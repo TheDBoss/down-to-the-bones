@@ -1,4 +1,4 @@
-﻿# Teste longo: 15 min, servidor + 2 bots, -lag 150
+# Teste longo: 15 min, servidor + 2 bots, -lag 150
 
 Comando: `powershell -File Tools\headless-test.ps1 -Seconds 905 -Extra "-matchlimit 300"`; análise: `powershell -File Tools\long-test-report.ps1`.
 
@@ -10,4 +10,5 @@ Comando: `powershell -File Tools\headless-test.ps1 -Seconds 905 -Extra "-matchli
 - Memória: nº de objetos estável (~720-770), memória gerenciada estável (~3,6 MB). A memória da Unity subia ~12 MB a cada andar novo: o NavMesh antigo era tirado mas o NavMeshData não era destruído. **Corrigido** (`NavBaker.Release`).
 
 ## Rodada 2 (com todas as mudanças da noite)
-Rodando quando o limite de uso acabou; resultados em `Logs\t_*.log` (rode o script de análise).
+- 0 exceções, 0 dessincronização (6 linhas [Sync] iguais nos 3), memória sem a escada de antes.
+- **Regressão:** só 2 partidas, as duas por tempo esgotado (300 s) e ninguém extraiu. Na rodada 1 os bots extraíam em 80-240 s. Suspeitas: bots presos nos esqueletos agora sólidos, ou nas salas novas (seeds mudaram). Investigar com os `[Bot] ... objetivo=` em `Logs\t_c1.log`.
