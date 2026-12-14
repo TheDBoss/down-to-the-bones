@@ -136,6 +136,81 @@ namespace Game.Editor
             Debug.Log($"[Captura] clima seed={seed} distancia={settings.Distance} fov={settings.FieldOfView} inclinacao={settings.Pitch} -> {path}");
         }
 
+        /// <summary>
+        /// Captura de esqueletos na sala de Combate, no escuro, com um guerreiro preparando o golpe (aviso vermelho).
+        /// Linha de comando: -executeMethod Game.Editor.DungeonPreview.CaptureSkeletons [-seed N]
+        /// </summary>
+        [MenuItem("Down to the Bones/Fase 0/Capturar esqueletos (Docs/img)")]
+        public static void CaptureSkeletons()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-seed");
+            int seed = i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int s) ? s : 42;
+
+            var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var sun = new GameObject("Sol").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            MoodBuilder.ApplyLighting(sun);
+            MoodBuilder.CreateVolume();
+
+            DungeonLayout layout = DungeonGenerator.Generate(seed);
+            DungeonAssembler.Build(layout, library);
+            PlacedRoom combat = layout.Rooms[layout.IndexOf(RoomType.Combat)];
+            Vector3 origin = new Vector3(combat.X * RoomCatalog.CellSize, 0f, combat.Y * RoomCatalog.CellSize);
+            Vector3 player = origin + new Vector3(6f, 0f, 4f);
+
+            var heroModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx");
+            var hero = (GameObject)PrefabUtility.InstantiatePrefab(heroModel);
+            hero.transform.SetPositionAndRotation(player, Quaternion.Euler(0f, 40f, 0f));
+            var torch = new GameObject("Tocha").AddComponent<Light>();
+            torch.transform.SetParent(hero.transform, false);
+            torch.transform.localPosition = PlayerTorch.LocalOffset;
+            PlayerTorch.Configure(torch, settings, true);
+
+            var warrior = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Warrior_Enemy.prefab");
+            var archer = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Archer.prefab");
+            GameObject attacker = Place(warrior, player + new Vector3(1.6f, 0f, 1.6f), player);
+            Place(warrior, player + new Vector3(-3.5f, 0f, 2.5f), player);
+            Place(archer, player + new Vector3(4.5f, 0f, 6f), player);
+
+            // Aviso de golpe do guerreiro mais perto (no jogo aparece durante a preparação).
+            var telegraph = new GameObject("Aviso de golpe");
+            telegraph.transform.SetParent(attacker.transform, false);
+            telegraph.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            MonsterSettings.Stats stats = MonsterPrefabBuilder.LoadOrCreateSettings().Warrior;
+            telegraph.AddComponent<MeshFilter>().sharedMesh = MeshUtil.Sector(stats.AttackRange + 0.3f, stats.AttackArcDegrees, 24);
+            telegraph.AddComponent<MeshRenderer>().sharedMaterial =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Materials/Telegraph.mat");
+
+            var camGo = new GameObject("Camera");
+            var cam = camGo.AddComponent<Camera>();
+            MoodBuilder.SetupCamera(cam);
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 200f;
+            Quaternion rot = Quaternion.Euler(settings.Pitch, settings.Yaw, 0f);
+            Vector3 focus = player + new Vector3(0.5f, 0f, 2f);
+            camGo.transform.SetPositionAndRotation(focus + Vector3.up - rot * Vector3.forward * settings.Distance, rot);
+
+            string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img"));
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "esqueletos.png");
+            Render(cam, path);
+            Debug.Log($"[Captura] esqueletos seed={seed} -> {path}");
+        }
+
+        private static GameObject Place(GameObject prefab, Vector3 position, Vector3 lookAt)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            Vector3 to = lookAt - position;
+            to.y = 0f;
+            go.transform.SetPositionAndRotation(position, Quaternion.LookRotation(to));
+            return go;
+        }
+
         /// <summary>Esferas coloridas só na captura, para os marcadores (vazios no jogo) aparecerem.</summary>
         private static void ShowMarkers(GameObject root)
         {

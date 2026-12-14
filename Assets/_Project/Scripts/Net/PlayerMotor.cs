@@ -255,14 +255,18 @@ namespace Game.Net
             return true;
         }
 
-        // Teste automático (-botmove), por 40 s depois de abrir; depois para, para comparar posições finais nos logs.
-        // Dono 0: pega o cajado, fica a ~4 m, atira sem parar e tenta Q/E/R a cada 20 ticks (muitas recusas por
-        // recarga e falta de mana, de propósito). Outro: espada e escudo em janelas de 2 s até 15 s; depois cajado e atira.
+        // Teste automático (-botmove), por 80 s depois de abrir; depois para, para comparar posições finais nos logs.
+        // Os dois bots andam da Entrada até a sala de Combate pelo corredor (caminho tirado do layout) e lutam com o
+        // esqueleto mais próximo. Dono par: cajado, fica a 4,5–7 m, atira e tenta Q/E/R a cada 20 ticks.
+        // Dono ímpar: espada, chega perto, golpeia e levanta o escudo quando o esqueleto prepara o golpe.
         private static readonly bool BotMove = HasArg("-botmove");
         private static readonly bool LogPositions = BotMove || HasArg("-logpos");
-        private const float BotSeconds = 40f;
+        private const float BotSeconds = 80f;
 
         private static bool HasArg(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
+
+        private readonly System.Collections.Generic.List<Vector3> _botPath = new();
+        private int _botWaypoint;
 
         private MoveInput BotInput()
         {
@@ -270,50 +274,104 @@ namespace Game.Net
             if (Time.realtimeSinceStartup > BotSeconds) return input;
 
             uint tick = TimeManager.Tick;
-            PlayerHealth other = null;
-            foreach (PlayerHealth p in PlayerHealth.All)
-                if (p != null && p.gameObject != gameObject) { other = p; break; }
-
-            if (other != null)
+            bool staff = OwnerId % 2 == 0;
+            input.WeaponRequest = (byte)(tick % 150 == 0 ? (staff ? 2 : 1) : 0);
+            if (_dead)
             {
-                Vector3 to = other.transform.position - transform.position;
-                to.y = 0f;
-                if (to.sqrMagnitude > 1e-4f) _ownerAim = new Vector2(to.x, to.z).normalized;
+                _botWaypoint = 0; // renasce na Entrada e refaz o caminho
+                return input;
+            }
+
+            DungeonLayout layout = DungeonRuntime.Current;
+            if (layout == null) return input;
+            int combat = layout.IndexOf(RoomType.Combat);
+            if (_botPath.Count == 0) BuildBotPath(layout, combat);
+
+            Vector3 pos = transform.position;
+            bool inCombat = layout.Rooms[combat].Rect.Contains(RoomCatalog.WorldToCell(pos));
+            Monster target = NearestMonster(pos);
+            float distance = target != null ? Flat(target.transform.position - pos).magnitude : float.MaxValue;
+
+            if (target == null || (!inCombat && distance > 8f))
+            {
+                // Segue o caminho até a sala de Combate (e espera lá dentro).
+                if (_botWaypoint < _botPath.Count && Flat(_botPath[_botWaypoint] - pos).magnitude < 0.6f) _botWaypoint++;
+                Vector3 goal = _botPath[Mathf.Min(_botWaypoint, _botPath.Count - 1)];
+                Vector3 to = Flat(goal - pos);
+                if (to.magnitude > 0.3f)
+                {
+                    Vector3 dir = to.normalized;
+                    input.Move = new Vector2(dir.x, dir.z);
+                    _ownerAim = input.Move;
+                }
                 input.Aim = _ownerAim;
+                return input;
+            }
 
-                float distance = to.magnitude;
-                input.AimDistance = distance;
-                Vector3 local = distance > 1e-3f ? to / distance : Vector3.forward; // direção no mundo
-                float elapsed = Time.realtimeSinceStartup;
+            Vector3 toTarget = Flat(target.transform.position - pos);
+            Vector3 aim = toTarget.sqrMagnitude > 1e-4f ? toTarget.normalized : transform.forward;
+            _ownerAim = new Vector2(aim.x, aim.z);
+            input.Aim = _ownerAim;
+            input.AimDistance = distance;
 
-                if (OwnerId % 2 == 0)
-                {
-                    input.WeaponRequest = (byte)(tick % 150 == 0 ? 2 : 0);
-                    if (distance > 5f) input.Move = new Vector2(local.x, local.z);
-                    else if (distance < 3f) input.Move = -new Vector2(local.x, local.z);
-                    input.Attack = tick % 3 == 0;
-                    if (tick % 20 == 0) input.Spell = (Spell)(1 + (tick / 20) % 3);
-                }
-                else if (elapsed < 15f)
-                {
-                    input.WeaponRequest = (byte)(tick % 150 == 0 ? 1 : 0);
-                    input.Block = (tick / 60) % 2 == 0;
-                    // Anda numa direção diferente a cada 2 s para esbarrar nas paredes e passar pelas portas.
-                    input.Move = ((tick / 60) % 4) switch
-                    {
-                        0 => Vector2.up,
-                        1 => Vector2.right,
-                        2 => Vector2.down,
-                        _ => Vector2.left,
-                    };
-                }
-                else
-                {
-                    input.WeaponRequest = (byte)(tick % 150 == 0 ? 2 : 0);
-                    input.Attack = tick % 5 == 0;
-                }
+            if (staff)
+            {
+                if (distance > 7f) input.Move = _ownerAim;
+                else if (distance < 4.5f) input.Move = -_ownerAim;
+                input.Attack = tick % 3 == 0;
+                if (tick % 20 == 0) input.Spell = (Spell)(1 + (tick / 20) % 3);
+            }
+            else
+            {
+                input.Block = target.IsWindingUp && distance < 3.5f;
+                if (distance > 1.4f && !input.Block) input.Move = _ownerAim;
+                input.Attack = !input.Block && distance < 2.2f && tick % 5 == 0;
             }
             return input;
+        }
+
+        /// <summary>Caminho da Entrada até dentro da sala de Combate: porta, corredor, porta, uma célula para dentro.</summary>
+        private void BuildBotPath(DungeonLayout layout, int combat)
+        {
+            _botPath.Clear();
+            foreach (Corridor c in layout.Corridors)
+            {
+                if (c.To != combat) continue;
+                PlacedRoom from = layout.Rooms[c.From];
+                PlacedRoom to = layout.Rooms[c.To];
+                Vector2Int door = from.SocketCell(c.FromSocket);
+                _botPath.Add(RoomCatalog.CellCenter(door.x, door.y));
+                foreach (Vector2Int cell in c.Cells) _botPath.Add(RoomCatalog.CellCenter(cell.x, cell.y));
+                Vector2Int inDoor = to.SocketCell(c.ToSocket);
+                Vector2Int step = c.Direction.Offset();
+                _botPath.Add(RoomCatalog.CellCenter(inDoor.x, inDoor.y));
+                _botPath.Add(RoomCatalog.CellCenter(inDoor.x + step.x, inDoor.y + step.y));
+                break;
+            }
+            if (_botPath.Count == 0) _botPath.Add(transform.position);
+        }
+
+        private static Monster NearestMonster(Vector3 pos)
+        {
+            Monster best = null;
+            float bestSqr = 14f * 14f;
+            foreach (Monster m in Monster.All)
+            {
+                if (m == null || m.IsDead) continue;
+                float sqr = Flat(m.transform.position - pos).sqrMagnitude;
+                if (sqr < bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = m;
+                }
+            }
+            return best;
+        }
+
+        private static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v;
         }
 
         public override void CreateReconcile()
@@ -530,14 +588,14 @@ namespace Game.Net
         {
             Vector3 origin = transform.position;
             Vector3 forward = transform.forward;
-            foreach (PlayerHealth target in PlayerHealth.All.ToArray())
+            foreach (ICombatant target in Combatants.Snapshot())
             {
-                if (target == null || target.gameObject == gameObject || target.IsDead) continue;
+                if (target == null || ReferenceEquals(target, _health) || target.IsDead) continue;
                 Vector3 targetPos = target.transform.position;
                 if (!CombatRules.IsInSwingArea(origin, forward, targetPos, combat.SwordRange, combat.SwordArcDegrees))
                     continue;
 
-                int damage = CombatRules.DamageAfterBlock(combat.SwordDamage, target.Motor.IsBlocking,
+                int damage = CombatRules.DamageAfterBlock(combat.SwordDamage, target.IsBlocking,
                     targetPos, target.transform.forward, origin, combat.BlockFrontalAngle, combat.BlockReduction);
                 target.ServerTakeDamage(damage, _health, SwordName);
             }

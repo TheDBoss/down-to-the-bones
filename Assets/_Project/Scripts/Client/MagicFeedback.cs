@@ -15,6 +15,7 @@ namespace Game.Client
         [SerializeField] private Material _fireballMaterial;
         [SerializeField] private Material _explosionMaterial;
         [SerializeField] private Material _frostMaterial;
+        [SerializeField] private Material _arrowMaterial;
         [SerializeField] private float _areaFlashSeconds = 0.35f;
 
         private struct Flying
@@ -45,12 +46,23 @@ namespace Game.Client
 
         private void OnFired(int id, ProjectileKind kind, Vector3 origin, Vector3 dir, float speed, float maxDistance)
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bool arrow = kind == ProjectileKind.Arrow;
+            GameObject go = GameObject.CreatePrimitive(arrow ? PrimitiveType.Cube : PrimitiveType.Sphere);
             Destroy(go.GetComponent<Collider>());
             go.name = $"Projectile {kind}";
             go.transform.position = origin;
-            go.transform.localScale = Vector3.one * (kind == ProjectileKind.Fireball ? 0.6f : 0.3f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = kind == ProjectileKind.Fireball ? _fireballMaterial : _staffMaterial;
+            if (arrow)
+            {
+                // Flecha: haste fina e comprida, virada para onde voa.
+                go.transform.rotation = Quaternion.LookRotation(dir.sqrMagnitude > 1e-6f ? dir : Vector3.forward);
+                go.transform.localScale = new Vector3(0.07f, 0.07f, 0.8f);
+            }
+            else
+            {
+                go.transform.localScale = Vector3.one * (kind == ProjectileKind.Fireball ? 0.6f : 0.3f);
+            }
+            go.GetComponent<MeshRenderer>().sharedMaterial =
+                arrow ? _arrowMaterial : kind == ProjectileKind.Fireball ? _fireballMaterial : _staffMaterial;
             if (_flying.TryGetValue(id, out Flying old)) Destroy(old.Go);
             _flying[id] = new Flying { Go = go, Direction = dir.normalized, Speed = speed, Remaining = maxDistance };
         }

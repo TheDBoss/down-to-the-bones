@@ -23,6 +23,10 @@ namespace Game.Net
     public class DungeonNetwork : MonoBehaviour
     {
         [SerializeField] private RoomLibrary _library;
+        [Header("Esqueletos (tarefa 9)")]
+        [SerializeField] private Monster _warriorPrefab;
+        [SerializeField] private Monster _archerPrefab;
+        [SerializeField] private MonsterSettings _monsterSettings;
 
         /// <summary>Seed em uso neste processo (-1 antes de montar).</summary>
         public static int CurrentSeed { get; private set; } = -1;
@@ -61,6 +65,9 @@ namespace Game.Net
             var spawns = DungeonAssembler.Markers(DungeonRuntime.Root, MarkerKind.PlayerSpawn);
             if (spawner != null && spawns.Count > 0)
                 spawner.Spawns = spawns.ConvertAll(m => m.transform).ToArray();
+
+            MonsterDirector.Create(gameObject, _warriorPrefab, _archerPrefab, _monsterSettings)
+                .Begin(DungeonRuntime.Current, DungeonRuntime.Root);
         }
 
         private void OnClientAuthenticated(NetworkConnection conn, bool authenticated)

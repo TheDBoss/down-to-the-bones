@@ -51,6 +51,7 @@ namespace Game.Editor
             SetProperty(fx, "_fireballMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Fireball.mat", new Color(1f, 0.45f, 0.1f, 1f)));
             SetProperty(fx, "_explosionMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Explosion.mat", new Color(1f, 0.4f, 0.1f, 0.45f)));
             SetProperty(fx, "_frostMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "FrostCone.mat", new Color(0.4f, 0.8f, 1f, 0.45f)));
+            SetProperty(fx, "_arrowMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Arrow.mat", new Color(0.9f, 0.85f, 0.7f, 1f)));
             go.AddComponent<CombatHud>();
             go.AddComponent<TuningPanel>();
         }
@@ -191,6 +192,14 @@ namespace Game.Editor
             rooms = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
             if (rooms == null) Debug.LogError("[Fase 0] RoomLibrary não encontrada.");
             SetProperty(dungeon, "_library", p => p.objectReferenceValue = rooms);
+
+            // Esqueletos (tarefa 9): prefabs gerados aqui; o servidor faz nascer pelo MonsterDirector.
+            Material telegraph = LoadOrCreateMaterial("Assets/_Project/Art/Materials/Telegraph.mat", new Color(1f, 0.15f, 0.1f, 0.45f));
+            Monster warrior = MonsterPrefabBuilder.Build(MonsterKind.Warrior, LoadOrCreateCombatSettings(), LoadOrCreateMagicSettings(), telegraph);
+            Monster archer = MonsterPrefabBuilder.Build(MonsterKind.Archer, LoadOrCreateCombatSettings(), LoadOrCreateMagicSettings(), telegraph);
+            SetProperty(dungeon, "_warriorPrefab", p => p.objectReferenceValue = warrior);
+            SetProperty(dungeon, "_archerPrefab", p => p.objectReferenceValue = archer);
+            SetProperty(dungeon, "_monsterSettings", p => p.objectReferenceValue = MonsterPrefabBuilder.LoadOrCreateSettings());
 
             var spawner = nm.GetComponent<PlayerSpawner>();
             spawner.SetPlayerPrefab(playerPrefab);

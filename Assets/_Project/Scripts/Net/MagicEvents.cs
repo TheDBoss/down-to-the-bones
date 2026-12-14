@@ -8,6 +8,7 @@ namespace Game.Net
     {
         Staff = 0,
         Fireball = 1,
+        Arrow = 2,
     }
 
     /// <summary>

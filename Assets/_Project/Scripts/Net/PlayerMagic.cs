@@ -12,7 +12,7 @@ namespace Game.Net
     /// aqui o servidor confere a mana de novo e executa.
     /// </summary>
     [RequireComponent(typeof(PlayerMotor), typeof(PlayerHealth))]
-    public class PlayerMagic : NetworkBehaviour
+    public class PlayerMagic : NetworkBehaviour, IProjectileOwner
     {
         [SerializeField] private MagicSettings _settings;
 
@@ -25,6 +25,7 @@ namespace Game.Net
         public float Mana => _mana.Value;
         public float MaxMana => Settings.MaxMana;
         public PlayerHealth Health => _health;
+        public bool IsAlive => this != null && isActiveAndEnabled;
 
         private void Awake()
         {
@@ -58,7 +59,7 @@ namespace Game.Net
             MagicSettings s = Settings;
             Vector3 origin = CastOrigin;
             Vector3 dir = Flat(transform.forward);
-            int id = ServerProjectiles.Spawn(this, ProjectileKind.Staff, origin, dir, s.ProjectileSpeed, s.StaffRange,
+            int id = ServerProjectiles.Spawn(this, _health, ProjectileKind.Staff, origin, dir, s.ProjectileSpeed, s.StaffRange,
                 s.ProjectileRadius, s.StaffDamage, 0f, "cajado");
             ObserversProjectileFired(id, ProjectileKind.Staff, origin, dir, s.ProjectileSpeed, s.StaffRange);
         }
@@ -82,7 +83,7 @@ namespace Game.Net
                 {
                     Vector3 origin = CastOrigin;
                     float distance = MagicRules.ClampTargetDistance(aimDistance, s.FireballMaxRange);
-                    int id = ServerProjectiles.Spawn(this, ProjectileKind.Fireball, origin, forward, s.ProjectileSpeed, distance,
+                    int id = ServerProjectiles.Spawn(this, _health, ProjectileKind.Fireball, origin, forward, s.ProjectileSpeed, distance,
                         s.ProjectileRadius, s.FireballDamage, s.FireballRadius, "bola_de_fogo");
                     ObserversProjectileFired(id, ProjectileKind.Fireball, origin, forward, s.ProjectileSpeed, distance);
                     break;
@@ -102,13 +103,13 @@ namespace Game.Net
         private void ServerFrost(MagicSettings s, Vector3 forward)
         {
             Vector3 origin = transform.position;
-            foreach (PlayerHealth target in PlayerHealth.All.ToArray())
+            foreach (ICombatant target in Combatants.Snapshot())
             {
-                if (target == null || target == _health || target.IsDead) continue;
+                if (target == null || ReferenceEquals(target, _health) || target.IsDead) continue;
                 Vector3 targetPos = target.transform.position;
                 if (!CombatRules.IsInSwingArea(origin, forward, targetPos, s.FrostRange, s.FrostAngleDegrees)) continue;
 
-                target.Motor.ServerApplySlow(s.FrostSlowSeconds);
+                target.ServerApplySlow(s.FrostSlowSeconds);
                 ApplyDamage(target, s.FrostDamage, origin, "rajada_de_gelo");
             }
             ObserversFrost(origin, forward, s.FrostRange, s.FrostAngleDegrees);
@@ -116,16 +117,16 @@ namespace Game.Net
 
         /// <summary>Chamado pelo simulador de projéteis quando um projétil acaba (acerto, parede ou alcance).</summary>
         [Server]
-        internal void ServerProjectileFinished(int id, ProjectileKind kind, Vector3 point, Vector3 direction, int damage,
-            float explosionRadius, PlayerHealth directHit, string source)
+        public void ServerProjectileFinished(int id, ProjectileKind kind, Vector3 point, Vector3 direction, int damage,
+            float explosionRadius, ICombatant directHit, string source)
         {
             // O escudo protege se o defensor estiver virado para de onde o projétil veio.
             Vector3 cameFrom = point - direction;
             if (explosionRadius > 0f)
             {
-                foreach (PlayerHealth target in PlayerHealth.All.ToArray())
+                foreach (ICombatant target in Combatants.Snapshot())
                 {
-                    if (target == null || target == _health || target.IsDead) continue;
+                    if (target == null || ReferenceEquals(target, _health) || target.IsDead) continue;
                     if (MagicRules.IsInExplosion(point, target.transform.position, explosionRadius))
                         ApplyDamage(target, damage, cameFrom, source);
                 }
@@ -137,10 +138,10 @@ namespace Game.Net
             ObserversProjectileEnded(id, kind, point, explosionRadius);
         }
 
-        private void ApplyDamage(PlayerHealth target, int damage, Vector3 sourcePos, string source)
+        private void ApplyDamage(ICombatant target, int damage, Vector3 sourcePos, string source)
         {
             CombatSettings combat = _motor.Combat;
-            int final = CombatRules.DamageAfterBlock(damage, target.Motor.IsBlocking, target.transform.position,
+            int final = CombatRules.DamageAfterBlock(damage, target.IsBlocking, target.transform.position,
                 target.transform.forward, sourcePos, combat.BlockFrontalAngle, combat.BlockReduction);
             target.ServerTakeDamage(final, _health, source);
         }

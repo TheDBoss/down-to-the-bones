@@ -10,13 +10,22 @@ namespace Game.Net
     /// Projéteis simulados só no servidor, por tick, sem NetworkObject.
     /// Os clientes recebem um RPC no disparo e outro no fim, e desenham só o visual.
     /// </summary>
+    /// <summary>Quem disparou um projétil e trata o resultado (dano, explosão, RPC do visual).</summary>
+    public interface IProjectileOwner
+    {
+        bool IsAlive { get; }
+        void ServerProjectileFinished(int id, ProjectileKind kind, Vector3 point, Vector3 direction, int damage,
+            float explosionRadius, ICombatant directHit, string source);
+    }
+
     internal class ServerProjectiles : MonoBehaviour
     {
         private struct Projectile
         {
             public int Id;
             public ProjectileKind Kind;
-            public PlayerMagic Caster;
+            public IProjectileOwner Owner;
+            public ICombatant Shooter;
             public Vector3 Position;
             public Vector3 Direction;
             public float Speed;
@@ -35,14 +44,14 @@ namespace Game.Net
         private TimeManager _timeManager;
 
         /// <summary>Dispara um projétil. Raio de explosão 0 = acerta um alvo só.</summary>
-        public static int Spawn(PlayerMagic caster, ProjectileKind kind, Vector3 origin, Vector3 direction, float speed,
+        public static int Spawn(IProjectileOwner owner, ICombatant shooter, ProjectileKind kind, Vector3 origin, Vector3 direction, float speed,
             float maxDistance, float radius, int damage, float explosionRadius, string source)
         {
             EnsureInstance();
             int id = ++_nextId;
             _instance._active.Add(new Projectile
             {
-                Id = id, Kind = kind, Caster = caster, Position = origin, Direction = direction.normalized,
+                Id = id, Kind = kind, Owner = owner, Shooter = shooter, Position = origin, Direction = direction.normalized,
                 Speed = speed, Remaining = maxDistance, Radius = radius, Damage = damage,
                 ExplosionRadius = explosionRadius, Source = source,
             });
@@ -73,7 +82,7 @@ namespace Game.Net
             for (int i = _active.Count - 1; i >= 0; i--)
             {
                 Projectile p = _active[i];
-                if (p.Caster == null)
+                if (p.Owner == null || !p.Owner.IsAlive)
                 {
                     _active.RemoveAt(i);
                     continue;
@@ -82,11 +91,13 @@ namespace Game.Net
                 float step = Mathf.Min(p.Speed * delta, p.Remaining);
                 Vector3 next = p.Position + p.Direction * step;
 
-                // Jogadores: teste no chão contra a cápsula (o atirador nunca é atingido pelo próprio projétil).
-                PlayerHealth hitPlayer = null;
-                foreach (PlayerHealth target in PlayerHealth.All)
+                // Combatentes: teste no chão contra a cápsula. O atirador nunca é atingido pelo próprio projétil,
+                // e flecha de monstro não fere monstro.
+                ICombatant hitPlayer = null;
+                foreach (ICombatant target in Combatants.All)
                 {
-                    if (target == null || target.IsDead || target == p.Caster.Health) continue;
+                    if (target == null || target.IsDead || ReferenceEquals(target, p.Shooter)) continue;
+                    if (p.Shooter != null && !Teams.CanHurt(p.Shooter.Team, target.Team)) continue;
                     if (MagicRules.SegmentHitsTarget(p.Position, next, target.transform.position, p.Radius))
                     {
                         hitPlayer = target;
@@ -94,13 +105,13 @@ namespace Game.Net
                     }
                 }
 
-                // Paredes: qualquer colisor que não seja de jogador.
+                // Paredes: qualquer colisor que não seja de combatente.
                 bool hitWall = false;
                 float wallDistance = float.MaxValue;
                 int count = Physics.SphereCastNonAlloc(p.Position, p.Radius, p.Direction, _hits, step, ~0, QueryTriggerInteraction.Ignore);
                 for (int h = 0; h < count; h++)
                 {
-                    if (_hits[h].collider.GetComponentInParent<PlayerHealth>() != null) continue;
+                    if (_hits[h].collider.GetComponentInParent<ICombatant>() != null) continue;
                     if (_hits[h].distance < wallDistance)
                     {
                         wallDistance = _hits[h].distance;
@@ -135,9 +146,9 @@ namespace Game.Net
             }
         }
 
-        private static void Finish(Projectile p, Vector3 point, PlayerHealth directHit)
+        private static void Finish(Projectile p, Vector3 point, ICombatant directHit)
         {
-            p.Caster.ServerProjectileFinished(p.Id, p.Kind, point, p.Direction, p.Damage, p.ExplosionRadius, directHit, p.Source);
+            p.Owner.ServerProjectileFinished(p.Id, p.Kind, point, p.Direction, p.Damage, p.ExplosionRadius, directHit, p.Source);
         }
     }
 }

@@ -14,7 +14,7 @@ namespace Game.Net
     /// Morte e renascimento também vão por RPC, para efeitos e telemetria.
     /// </summary>
     [RequireComponent(typeof(PlayerMotor))]
-    public class PlayerHealth : NetworkBehaviour
+    public class PlayerHealth : NetworkBehaviour, ICombatant
     {
         /// <summary>Todos os jogadores vivos ou mortos nesta cena (servidor e clientes).</summary>
         public static readonly List<PlayerHealth> All = new();
@@ -28,6 +28,10 @@ namespace Game.Net
         public int MaxHealth => _motor.Combat.MaxHealth;
         public bool IsDead => _dead.Value;
         public PlayerMotor Motor => _motor;
+        public int Team => Teams.Players;
+        public bool IsBlocking => _motor.IsBlocking;
+        public string LogName => OwnerId.ToString();
+        public void ServerApplySlow(float seconds) => _motor.ServerApplySlow(seconds);
 
         /// <summary>(vida anterior, vida nova). Dispara no cliente quando a vida muda.</summary>
         public event Action<int, int> HealthChanged;
@@ -46,8 +50,17 @@ namespace Game.Net
             _dead.OnChange += (prev, next, asServer) => _motor.SetDead(next);
         }
 
-        private void OnEnable() => All.Add(this);
-        private void OnDisable() => All.Remove(this);
+        private void OnEnable()
+        {
+            All.Add(this);
+            Combatants.All.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            All.Remove(this);
+            Combatants.All.Remove(this);
+        }
 
         // Cura ao longo do tempo (só servidor), aplicada um pouco a cada tick.
         private int _healTotal;
@@ -102,7 +115,7 @@ namespace Game.Net
 
         /// <summary>Aplica dano já calculado (escudo incluído). Só no servidor.</summary>
         [Server]
-        public void ServerTakeDamage(int damage, PlayerHealth attacker, string weapon)
+        public void ServerTakeDamage(int damage, ICombatant attacker, string weapon)
         {
             if (IsDead || damage <= 0) return;
 
@@ -113,7 +126,7 @@ namespace Game.Net
 
             _dead.Value = true;
             Debug.Log($"[Combate] morte atacante={Id(attacker)} vitima={OwnerId} arma={weapon}");
-            ObserversDied(attacker != null ? attacker.OwnerId : -1);
+            ObserversDied(attacker is PlayerHealth p ? p.OwnerId : -1);
             StartCoroutine(RespawnAfterDelay());
         }
 
@@ -152,7 +165,7 @@ namespace Game.Net
             Respawned?.Invoke();
         }
 
-        private static string Id(PlayerHealth p) => p != null ? p.OwnerId.ToString() : "?";
+        private static string Id(ICombatant c) => Combatants.Name(c);
 
         private static readonly bool LogHealth =
             Array.IndexOf(Environment.GetCommandLineArgs(), "-logpos") >= 0 ||

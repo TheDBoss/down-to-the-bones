@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef6f6b6d136ff4f429932bda60667ca2, type: 3}
+  m_Name: MonsterSettings
+  m_EditorClassIdentifier: Game.Shared::Game.Shared.MonsterSettings
+  Warrior:
+    MaxHealth: 60
+    Damage: 10
+    MoveSpeed: 3.5
+    AttackRange: 1.8
+    AttackArcDegrees: 120
+    AttackIntervalSeconds: 1
+    WindupSeconds: 0.35
+    PreferredDistance: 0
+    RetreatDistance: 0
+    ProjectileSpeed: 0
+  Archer:
+    MaxHealth: 40
+    Damage: 8
+    MoveSpeed: 3.2
+    AttackRange: 12
+    AttackArcDegrees: 0
+    AttackIntervalSeconds: 1.8
+    WindupSeconds: 0.5
+    PreferredDistance: 8
+    RetreatDistance: 5
+    ProjectileSpeed: 16
+  AggroRadius: 9
+  LoseTargetSeconds: 4
+  LeashDistance: 16
+  ThinkIntervalSeconds: 0.15
+  PatrolIntervalSeconds: 4
+  PatrolRadius: 2
+  CorpseSeconds: 2
+  Wave2DelaySeconds: 25
