@@ -35,7 +35,7 @@ Não deu para separar um commit por item: os arquivos se cruzam e o limite de us
 - **Salas novas + eventos do andar:** ver `Docs/ideias-noturnas.md` (aprovar/rejeitar).
 - **Incompleto:** 2ª rodada do teste de 15 min não analisada; nada disso foi testado por um humano ainda.
 
-## (este commit) — regressão dos bots no teste de 15 min
+## fcd071e — regressão dos bots no teste de 15 min
 - **O quê:**
   - Barril da `combat_b` que tampava a porta sul movido para o meio da sala.
   - Baú da `trap_c` puxado para dentro.
