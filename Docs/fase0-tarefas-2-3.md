@@ -15,24 +15,17 @@ O movimento desta etapa é autoritativo simples: o cliente manda o input e o ser
 | `Scripts/Client/IsometricCameraFollow.cs` | Game.Client | Câmera ortográfica 30°/45° seguindo o jogador local |
 | `Tools/run-local.bat` | | Abre 1 servidor e 2 clientes a partir do build |
 
-## Montar a cena (uma vez, uns 15 minutos)
+## Montar a cena (automático)
 
-1. Abra `Assets/Scenes/SampleScene` e salve como `Assets/_Project/Scenes/Dungeon` (File > Save As).
-2. Arraste para a cena `Assets/FishNet/Demos/Prefabs/NetworkManager` e `NetworkHudCanvas`.
-3. Selecione o NetworkManager na cena e clique em Add Component > **Network Bootstrap**.
-4. Chão: GameObject > 3D Object > Plane, com Scale 5, 1, 5.
-5. Selecione a Main Camera e clique em Add Component > **Isometric Camera Follow**.
-6. Personagem:
-   1. GameObject > Create Empty, com o nome `Player`.
-   2. Add Component > **Character Controller**, com Center Y = 1 e Height = 2.
-   3. Add Component > **Network Object**.
-   4. Add Component > **Network Transform**, e **desmarque Client Authoritative**, porque quem move é o servidor.
-   5. Add Component > **Player Motor**.
-   6. Arraste como filho do Player um modelo de `Art/KayKit/KayKit_Skeletons_1.1_FREE/.../assets/fbx(unity)` ou de `characters/fbx` (provisório até importar o Adventurers).
-   7. Arraste o Player da Hierarchy para `Assets/_Project/Prefabs/Player` e depois apague o Player da cena.
-7. Selecione o NetworkManager e, no componente **Player Spawner**, coloque o prefab Player no campo Player Prefab.
-8. Em File > Build Profiles, deixe só a cena Dungeon na lista.
-9. Salve a cena.
+Na Unity, menu **Down to the Bones > Fase 0 > Montar cena de teste**. O script `Scripts/Editor/Phase0SceneBuilder.cs` cria:
+
+- O prefab `Prefabs/Player/Player` (CharacterController, NetworkObject, NetworkTransform com autoridade do servidor, PlayerMotor e o modelo Skeleton_Warrior).
+- A cena `Scenes/Dungeon` com chão, câmera isométrica, NetworkManager do FishNet com Network Bootstrap, Player Spawner configurado com 2 pontos de nascimento e o HUD de conexão.
+- A lista de cenas do build, só com a Dungeon.
+
+Pela linha de comando, com a Unity fechada: `Unity.exe -batchmode -quit -projectPath . -executeMethod Game.Editor.Phase0SceneBuilder.BuildAll`.
+
+Build de Windows: menu **Down to the Bones > Build Windows** ou `-executeMethod Game.Editor.WindowsBuild.Build`.
 
 ## Testar com 2 clientes
 
@@ -45,7 +38,7 @@ O movimento desta etapa é autoritativo simples: o cliente manda o input e o ser
 
 **Opção B, por build:**
 
-1. Em File > Build Profiles > Windows, faça o build em `Builds/Windows/` com o nome `DownToTheBones`.
+1. Menu **Down to the Bones > Build Windows**.
 2. Rode `Tools/run-local.bat`.
 
 ## Pronto quando
