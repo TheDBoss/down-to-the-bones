@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 5803578360149989920}
   - component: {fileID: 5079524053187389827}
   - component: {fileID: 4235585853503739647}
+  - component: {fileID: 6003622479174184819}
   - component: {fileID: 6196798315801877297}
   m_Layer: 0
   m_Name: Player
@@ -151,6 +152,22 @@ MonoBehaviour:
   _componentIndexCache: 255
   _addedNetworkObject: {fileID: 5803578360149989920}
   _networkObjectCache: {fileID: 0}
+--- !u!114 &6003622479174184819
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2775296789360612077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54a4ece8de4d51e4e94cba44e8dae145, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Net::Game.Net.PlayerMagic
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 5803578360149989920}
+  _networkObjectCache: {fileID: 0}
+  _settings: {fileID: 11400000, guid: 3ea1c801d88696a4a8c1f727b197c645, type: 2}
 --- !u!114 &6196798315801877297
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -165,6 +182,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game.Client::Game.Client.PlayerFeedback
   _motor: {fileID: 5079524053187389827}
   _health: {fileID: 4235585853503739647}
+  _magic: {fileID: 6003622479174184819}
   _visual: {fileID: 5141103387757485001}
   _shieldIndicator: {fileID: 8235034112347120188}
   _swingMaterial: {fileID: 2100000, guid: 2a0d83ad6ff5b9d4d91fc30858f4497f, type: 2}

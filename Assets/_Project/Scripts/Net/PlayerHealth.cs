@@ -49,6 +49,51 @@ namespace Game.Net
         private void OnEnable() => All.Add(this);
         private void OnDisable() => All.Remove(this);
 
+        // Cura ao longo do tempo (só servidor), aplicada um pouco a cada tick.
+        private int _healTotal;
+        private int _healTicks;
+        private int _healIndex;
+        private int _healApplied;
+        private string _healSource;
+
+        public override void OnStartNetwork() => TimeManager.OnTick += OnTick;
+
+        public override void OnStopNetwork()
+        {
+            if (TimeManager != null) TimeManager.OnTick -= OnTick;
+        }
+
+        /// <summary>Começa uma cura de <paramref name="total"/> ao longo de <paramref name="seconds"/>. Só no servidor.</summary>
+        [Server]
+        public void ServerStartHeal(int total, float seconds, string source)
+        {
+            if (IsDead || total <= 0) return;
+            _healTotal = total;
+            _healTicks = DodgeRules.SecondsToTicks(seconds, (float)TimeManager.TickDelta);
+            _healIndex = 0;
+            _healApplied = 0;
+            _healSource = source;
+            Debug.Log($"[Combate] cura_inicio fonte={source} alvo={OwnerId} total={total} segundos={seconds:F1} vida={_health.Value}");
+        }
+
+        private void OnTick()
+        {
+            if (!IsServerStarted || _healIndex >= _healTicks) return;
+            if (IsDead)
+            {
+                _healIndex = _healTicks; // morrer cancela a cura
+                return;
+            }
+
+            int amount = MagicRules.HealForTick(_healTotal, _healTicks, _healIndex++);
+            int before = _health.Value;
+            _health.Value = Mathf.Min(MaxHealth, before + amount);
+            _healApplied += _health.Value - before;
+
+            if (_healIndex >= _healTicks)
+                Debug.Log($"[Combate] cura fonte={_healSource} alvo={OwnerId} curado={_healApplied} vida={_health.Value}");
+        }
+
         public override void OnStartServer()
         {
             _health.Value = MaxHealth;

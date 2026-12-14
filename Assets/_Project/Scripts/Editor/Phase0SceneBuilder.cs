@@ -29,6 +29,31 @@ namespace Game.Editor
         private const string SwingMaterialPath = "Assets/_Project/Art/Materials/SwingArc.mat";
         private const string ShieldMaterialPath = "Assets/_Project/Art/Materials/ShieldIndicator.mat";
 
+        private const string MagicSettingsPath = "Assets/_Project/Data/MagicSettings.asset";
+
+        private static MagicSettings LoadOrCreateMagicSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<MagicSettings>(MagicSettingsPath);
+            if (settings != null) return settings; // mantém números ajustados à mão
+            EnsureFolder(Path.GetDirectoryName(MagicSettingsPath));
+            settings = ScriptableObject.CreateInstance<MagicSettings>();
+            AssetDatabase.CreateAsset(settings, MagicSettingsPath);
+            return settings;
+        }
+
+        /// <summary>Efeitos das magias e HUD do jogador local (tarefa 7).</summary>
+        private static void AddMagicFeedback()
+        {
+            var go = new GameObject("MagicFeedback");
+            var fx = go.AddComponent<MagicFeedback>();
+            const string dir = "Assets/_Project/Art/Materials/";
+            SetProperty(fx, "_staffMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "StaffBolt.mat", new Color(0.75f, 0.45f, 1f, 1f)));
+            SetProperty(fx, "_fireballMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Fireball.mat", new Color(1f, 0.45f, 0.1f, 1f)));
+            SetProperty(fx, "_explosionMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Explosion.mat", new Color(1f, 0.4f, 0.1f, 0.45f)));
+            SetProperty(fx, "_frostMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "FrostCone.mat", new Color(0.4f, 0.8f, 1f, 0.45f)));
+            go.AddComponent<CombatHud>();
+        }
+
         private static CombatSettings LoadOrCreateCombatSettings()
         {
             var settings = AssetDatabase.LoadAssetAtPath<CombatSettings>(CombatSettingsPath);
@@ -110,6 +135,10 @@ namespace Game.Editor
             SetProperty(motor, "_combat", p => p.objectReferenceValue = LoadOrCreateCombatSettings());
             var health = root.AddComponent<PlayerHealth>();
 
+            // Magia (tarefa 7): mana e magias, números no asset de dados.
+            var magic = root.AddComponent<PlayerMagic>();
+            SetProperty(magic, "_settings", p => p.objectReferenceValue = LoadOrCreateMagicSettings());
+
             GameObject shield = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Object.DestroyImmediate(shield.GetComponent<Collider>());
             shield.name = "ShieldIndicator";
@@ -122,6 +151,7 @@ namespace Game.Editor
             var feedback = root.AddComponent<PlayerFeedback>();
             SetProperty(feedback, "_motor", p => p.objectReferenceValue = motor);
             SetProperty(feedback, "_health", p => p.objectReferenceValue = health);
+            SetProperty(feedback, "_magic", p => p.objectReferenceValue = magic);
             SetProperty(feedback, "_visual", p => p.objectReferenceValue = visual.transform);
             SetProperty(feedback, "_shieldIndicator", p => p.objectReferenceValue = shield);
             SetProperty(feedback, "_swingMaterial", p => p.objectReferenceValue =
@@ -155,6 +185,17 @@ namespace Game.Editor
 
             var hudPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HudPrefabPath);
             if (hudPrefab != null) PrefabUtility.InstantiatePrefab(hudPrefab);
+
+            AddMagicFeedback();
+
+            // Dois pilares para testar projéteis batendo em parede.
+            foreach (Vector3 pos in new[] { new Vector3(0f, 1.5f, 7f), new Vector3(-7f, 1.5f, -3f) })
+            {
+                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                pillar.name = "Pillar";
+                pillar.transform.position = pos;
+                pillar.transform.localScale = new Vector3(1.5f, 3f, 1.5f);
+            }
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

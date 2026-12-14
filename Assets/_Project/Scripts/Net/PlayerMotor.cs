@@ -32,6 +32,12 @@ namespace Game.Net
             public bool Attack;
             /// <summary>Botão direito segurado.</summary>
             public bool Block;
+            /// <summary>Troca de arma pedida neste tick: 0 = nenhuma, 1 = espada e escudo, 2 = cajado.</summary>
+            public byte WeaponRequest;
+            /// <summary>Magia pedida neste tick (Q/E/R).</summary>
+            public Spell Spell;
+            /// <summary>Distância até o ponto do chão sob o cursor (alvo da bola de fogo).</summary>
+            public float AimDistance;
             private uint _tick;
 
             public void Dispose() { }
@@ -51,6 +57,13 @@ namespace Game.Net
             public int AttackCooldownTicks;
             public int ComboIndex;
             public int TicksSinceAttack;
+            public Weapon Weapon;
+            public int SwitchTicksLeft;
+            public int StaffCooldownTicks;
+            public int FireballCooldownTicks;
+            public int FrostCooldownTicks;
+            public int HealCooldownTicks;
+            public int SlowTicksLeft;
             private uint _tick;
 
             public void Dispose() { }
@@ -75,14 +88,39 @@ namespace Game.Net
         private int _ticksSinceAttack = int.MaxValue / 2;
         private bool _blocking;
         private bool _dead;
+        private Weapon _weapon = Weapon.SwordAndShield;
+        private int _switchTicksLeft;
+        private int _staffCooldownTicks;
+        private int _fireballCooldownTicks;
+        private int _frostCooldownTicks;
+        private int _healCooldownTicks;
+        private int _slowTicksLeft;
+        private PlayerMagic _magic;
         private MoveInput _lastTickedInput;
 
-        // Só no dono: mira mantida quando o mouse não dá um ponto válido, e cliques acumulados entre ticks.
+        // Só no dono: mira mantida quando o mouse não dá um ponto válido, e cliques/teclas acumulados entre ticks.
         private Vector2 _ownerAim;
+        private float _ownerAimDistance = 12f;
         private bool _dodgeQueued;
         private bool _attackQueued;
+        private byte _weaponQueued;
+        private Spell _spellQueued;
 
         public CombatSettings Combat => _combat != null ? _combat : CombatSettings.Defaults;
+        public Weapon CurrentWeapon => _weapon;
+        public bool IsSwitchingWeapon => _switchTicksLeft > 0;
+        public bool IsSlowed => _slowTicksLeft > 0;
+
+        /// <summary>Recarga restante de uma magia, em segundos (HUD).</summary>
+        public float SpellCooldownSeconds(Spell spell) => TicksToSeconds(spell switch
+        {
+            Spell.Fireball => _fireballCooldownTicks,
+            Spell.Frost => _frostCooldownTicks,
+            Spell.Heal => _healCooldownTicks,
+            _ => 0,
+        });
+
+        private float TicksToSeconds(int ticks) => TimeManager != null ? ticks * (float)TimeManager.TickDelta : 0f;
         /// <summary>Escudo erguido (vale em todos os clientes, pois o input é encaminhado).</summary>
         public bool IsBlocking => _blocking && !_dead;
         public bool IsDead => _dead;
@@ -96,6 +134,7 @@ namespace Game.Net
         {
             _controller = GetComponent<CharacterController>();
             _health = GetComponent<PlayerHealth>();
+            _magic = GetComponent<PlayerMagic>();
             SetTickCallbacks(TickCallback.Tick | TickCallback.PostTick);
         }
 
@@ -117,6 +156,14 @@ namespace Game.Net
             // Um toque rápido pode cair entre dois ticks: guarda até o próximo tick.
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) _dodgeQueued = true;
             if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) _attackQueued = true;
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return;
+            if (kb.digit1Key.wasPressedThisFrame) _weaponQueued = 1;
+            if (kb.digit2Key.wasPressedThisFrame) _weaponQueued = 2;
+            if (kb.qKey.wasPressedThisFrame) _spellQueued = Spell.Fireball;
+            if (kb.eKey.wasPressedThisFrame) _spellQueued = Spell.Frost;
+            if (kb.rKey.wasPressedThisFrame) _spellQueued = Spell.Heal;
         }
 
         protected override void TimeManager_OnTick() => SimulateMove(BuildInput());
@@ -155,9 +202,14 @@ namespace Game.Net
             if (!IsOwner) return default;
             if (BotMove) return BotInput();
 
-            var input = new MoveInput { Dodge = _dodgeQueued, Attack = _attackQueued };
+            var input = new MoveInput
+            {
+                Dodge = _dodgeQueued, Attack = _attackQueued, WeaponRequest = _weaponQueued, Spell = _spellQueued,
+            };
             _dodgeQueued = false;
             _attackQueued = false;
+            _weaponQueued = 0;
+            _spellQueued = Spell.None;
 
             Keyboard kb = Keyboard.current;
             if (kb != null)
@@ -167,15 +219,21 @@ namespace Game.Net
             }
             input.Block = Mouse.current != null && Mouse.current.rightButton.isPressed;
 
-            if (TryGetMouseAim(out Vector2 aim)) _ownerAim = aim;
+            if (TryGetMouseAim(out Vector2 aim, out float aimDistance))
+            {
+                _ownerAim = aim;
+                _ownerAimDistance = aimDistance;
+            }
             input.Aim = _ownerAim;
+            input.AimDistance = _ownerAimDistance;
             return input;
         }
 
         /// <summary>Direção do personagem até o ponto do chão sob o cursor (plano na altura dos pés).</summary>
-        private bool TryGetMouseAim(out Vector2 aim)
+        private bool TryGetMouseAim(out Vector2 aim, out float distanceToPoint)
         {
             aim = default;
+            distanceToPoint = 0f;
             Camera cam = Camera.main;
             Mouse mouse = Mouse.current;
             if (cam == null || mouse == null) return false;
@@ -187,15 +245,17 @@ namespace Game.Net
             Vector3 toPoint = ray.GetPoint(distance) - transform.position;
             aim = new Vector2(toPoint.x, toPoint.z);
             if (aim.sqrMagnitude < 0.01f) return false; // cursor em cima do personagem: mantém a mira
+            distanceToPoint = aim.magnitude;
             aim.Normalize();
             return true;
         }
 
-        // Teste automático (-botmove), por 30 s depois de abrir; depois para, para comparar posições finais nos logs.
-        // Dono 0 persegue e ataca; os outros miram nele e erguem o escudo em janelas de 2 s.
+        // Teste automático (-botmove), por 40 s depois de abrir; depois para, para comparar posições finais nos logs.
+        // Dono 0: pega o cajado, fica a ~4 m, atira sem parar e tenta Q/E/R a cada 20 ticks (muitas recusas por
+        // recarga e falta de mana, de propósito). Outro: espada e escudo em janelas de 2 s até 15 s; depois cajado e atira.
         private static readonly bool BotMove = HasArg("-botmove");
         private static readonly bool LogPositions = BotMove || HasArg("-logpos");
-        private const float BotSeconds = 30f;
+        private const float BotSeconds = 40f;
 
         private static bool HasArg(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
 
@@ -216,20 +276,28 @@ namespace Game.Net
                 if (to.sqrMagnitude > 1e-4f) _ownerAim = new Vector2(to.x, to.z).normalized;
                 input.Aim = _ownerAim;
 
+                float distance = to.magnitude;
+                input.AimDistance = distance;
+                Vector3 local = Quaternion.Euler(0f, -IsoMath.CameraYaw, 0f) * (distance > 1e-3f ? to / distance : Vector3.forward);
+                float elapsed = Time.realtimeSinceStartup;
+
                 if (OwnerId % 2 == 0)
                 {
-                    // Atacante: chega perto e golpeia sempre que pode (o servidor recusa o que vier fora da cadência).
-                    if (to.magnitude > 1.5f)
-                    {
-                        Vector3 local = Quaternion.Euler(0f, -IsoMath.CameraYaw, 0f) * to.normalized;
-                        input.Move = new Vector2(local.x, local.z);
-                    }
+                    input.WeaponRequest = (byte)(tick % 150 == 0 ? 2 : 0);
+                    if (distance > 5f) input.Move = new Vector2(local.x, local.z);
+                    else if (distance < 3f) input.Move = -new Vector2(local.x, local.z);
                     input.Attack = tick % 3 == 0;
-                    input.Dodge = tick % 97 == 0;
+                    if (tick % 20 == 0) input.Spell = (Spell)(1 + (tick / 20) % 3);
+                }
+                else if (elapsed < 15f)
+                {
+                    input.WeaponRequest = (byte)(tick % 150 == 0 ? 1 : 0);
+                    input.Block = (tick / 60) % 2 == 0;
                 }
                 else
                 {
-                    input.Block = (tick / 60) % 2 == 0;
+                    input.WeaponRequest = (byte)(tick % 150 == 0 ? 2 : 0);
+                    input.Attack = tick % 5 == 0;
                 }
             }
             return input;
@@ -249,7 +317,22 @@ namespace Game.Net
                 AttackCooldownTicks = _attackCooldownTicks,
                 ComboIndex = _comboIndex,
                 TicksSinceAttack = _ticksSinceAttack,
+                Weapon = _weapon,
+                SwitchTicksLeft = _switchTicksLeft,
+                StaffCooldownTicks = _staffCooldownTicks,
+                FireballCooldownTicks = _fireballCooldownTicks,
+                FrostCooldownTicks = _frostCooldownTicks,
+                HealCooldownTicks = _healCooldownTicks,
+                SlowTicksLeft = _slowTicksLeft,
             });
+        }
+
+        /// <summary>Lentidão da rajada de gelo, aplicada pelo servidor. Vai ao dono pelo reconcile.</summary>
+        [Server]
+        internal void ServerApplySlow(float seconds)
+        {
+            int ticks = DodgeRules.SecondsToTicks(seconds, (float)TimeManager.TickDelta);
+            if (ticks > _slowTicksLeft) _slowTicksLeft = ticks;
         }
 
         [Replicate]
@@ -274,6 +357,8 @@ namespace Game.Net
                     input.Block = recent && _lastTickedInput.Block;
                     input.Dodge = false;
                     input.Attack = false;
+                    input.Spell = Spell.None;
+                    input.WeaponRequest = 0;
                 }
             }
 
@@ -281,6 +366,12 @@ namespace Game.Net
             if (_dodgeCooldownTicks > 0) _dodgeCooldownTicks--;
             if (_attackCooldownTicks > 0) _attackCooldownTicks--;
             if (_ticksSinceAttack < int.MaxValue / 2) _ticksSinceAttack++;
+            if (_switchTicksLeft > 0) _switchTicksLeft--;
+            if (_staffCooldownTicks > 0) _staffCooldownTicks--;
+            if (_fireballCooldownTicks > 0) _fireballCooldownTicks--;
+            if (_frostCooldownTicks > 0) _frostCooldownTicks--;
+            if (_healCooldownTicks > 0) _healCooldownTicks--;
+            if (_slowTicksLeft > 0) _slowTicksLeft--;
 
             if (_dead)
             {
@@ -289,6 +380,20 @@ namespace Game.Net
                 return; // morto: sem controle e sem colisão até renascer
             }
 
+            MagicSettings magic = _magic != null ? _magic.Settings : MagicSettings.Defaults;
+
+            // Troca de arma: leva um tempo, durante o qual não golpeia, não bloqueia e não lança magia.
+            if (input.WeaponRequest == 1 || input.WeaponRequest == 2)
+            {
+                var requested = (Weapon)(input.WeaponRequest - 1);
+                if (requested != _weapon)
+                {
+                    _weapon = requested;
+                    _switchTicksLeft = DodgeRules.SecondsToTicks(magic.WeaponSwitchSeconds, delta);
+                }
+            }
+            bool switching = _switchTicksLeft > 0;
+
             // Mira: gira na hora para a direção pedida; inválida ou zero mantém a atual.
             Vector3 facing = transform.forward;
             Vector2 aim = DodgeRules.SanitizeAim(input.Aim, new Vector2(facing.x, facing.z));
@@ -296,7 +401,7 @@ namespace Game.Net
                 transform.rotation = Quaternion.LookRotation(new Vector3(aim.x, 0f, aim.y), Vector3.up);
 
             bool dodging = _dodgeTicksLeft > 0;
-            _blocking = input.Block && !dodging;
+            _blocking = input.Block && !dodging && !switching && _weapon == Weapon.SwordAndShield;
 
             if (input.Dodge && !_blocking && DodgeRules.CanStart(_dodgeTicksLeft, _dodgeCooldownTicks))
             {
@@ -306,8 +411,22 @@ namespace Game.Net
                 dodging = true;
             }
 
-            if (input.Attack && CombatRules.CanAttack(_attackCooldownTicks, _blocking, dodging, _dead))
-                StartSwing(combat, delta, state);
+            if (input.Attack && !switching)
+            {
+                if (_weapon == Weapon.SwordAndShield)
+                {
+                    if (CombatRules.CanAttack(_attackCooldownTicks, _blocking, dodging, _dead))
+                        StartSwing(combat, delta, state);
+                }
+                else if (_staffCooldownTicks <= 0 && !dodging)
+                {
+                    _staffCooldownTicks = DodgeRules.SecondsToTicks(magic.StaffIntervalSeconds, delta);
+                    if (IsServerStarted && !state.ContainsReplayed() && _magic != null) _magic.ServerFireStaff();
+                }
+            }
+
+            if (input.Spell != Spell.None)
+                TryCast(input.Spell, input.AimDistance, switching || dodging, magic, delta, state);
 
             Vector3 horizontal;
             if (_dodgeTicksLeft > 0)
@@ -320,6 +439,7 @@ namespace Game.Net
                 // Nunca confiar no cliente: módulo limitado a 1 e NaN descartado.
                 horizontal = PlayerMovement.HorizontalVelocity(input.Move);
                 if (_blocking) horizontal *= combat.BlockSpeedMultiplier;
+                horizontal *= MagicRules.SlowMultiplier(_slowTicksLeft, magic.FrostSlow);
             }
 
             _verticalVelocity = PlayerMovement.NextVerticalVelocity(
@@ -328,6 +448,46 @@ namespace Game.Net
             Vector3 velocity = horizontal;
             velocity.y = _verticalVelocity;
             _controller.Move(velocity * delta);
+        }
+
+        /// <summary>
+        /// Magia: a recarga é prevista aqui (estado reconciliado). A mana é do servidor: o cliente usa o valor
+        /// sincronizado para prever, e o servidor confere de novo; se recusar, o reconcile desfaz a recarga.
+        /// </summary>
+        private void TryCast(Spell spell, float aimDistance, bool busy, MagicSettings magic, float delta, ReplicateState state)
+        {
+            ref int cooldown = ref SpellCooldown(spell);
+            float mana = _magic != null ? _magic.Mana : 0f;
+            CastResult result = MagicRules.CanCast(spell, _weapon, _dead, busy, cooldown, mana, magic.ManaCost(spell));
+
+            bool authoritative = IsServerStarted && !state.ContainsReplayed();
+            if (result == CastResult.Ok)
+            {
+                cooldown = DodgeRules.SecondsToTicks(magic.CooldownSeconds(spell), delta);
+                if (authoritative && (_magic == null || !_magic.ServerCast(spell, aimDistance)))
+                {
+                    cooldown = 0;
+                    result = CastResult.NoMana;
+                }
+            }
+
+            if (authoritative && result != CastResult.Ok && LogPositions)
+                Debug.Log($"[Magia] recusada magia={spell} jogador={OwnerId} motivo={result}");
+        }
+
+        private int _noSpellCooldown;
+
+        private ref int SpellCooldown(Spell spell)
+        {
+            switch (spell)
+            {
+                case Spell.Fireball: return ref _fireballCooldownTicks;
+                case Spell.Frost: return ref _frostCooldownTicks;
+                case Spell.Heal: return ref _healCooldownTicks;
+                default:
+                    _noSpellCooldown = 0;
+                    return ref _noSpellCooldown;
+            }
         }
 
         private void StartSwing(CombatSettings combat, float delta, ReplicateState state)
@@ -383,6 +543,13 @@ namespace Game.Net
             _attackCooldownTicks = state.AttackCooldownTicks;
             _comboIndex = state.ComboIndex;
             _ticksSinceAttack = state.TicksSinceAttack;
+            _weapon = state.Weapon;
+            _switchTicksLeft = state.SwitchTicksLeft;
+            _staffCooldownTicks = state.StaffCooldownTicks;
+            _fireballCooldownTicks = state.FireballCooldownTicks;
+            _frostCooldownTicks = state.FrostCooldownTicks;
+            _healCooldownTicks = state.HealCooldownTicks;
+            _slowTicksLeft = state.SlowTicksLeft;
 
             // O CharacterController guarda a posição física à parte: desligar antes de mover o Transform.
             _controller.enabled = false;

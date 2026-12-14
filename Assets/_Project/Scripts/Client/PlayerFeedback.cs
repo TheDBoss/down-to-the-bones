@@ -14,6 +14,7 @@ namespace Game.Client
     {
         [SerializeField] private PlayerMotor _motor;
         [SerializeField] private PlayerHealth _health;
+        [SerializeField] private PlayerMagic _magic;
         [Tooltip("Objeto com o modelo (filho Visual), suavizado pela predição.")]
         [SerializeField] private Transform _visual;
         [SerializeField] private GameObject _shieldIndicator;
@@ -31,7 +32,8 @@ namespace Game.Client
         private GameObject _swingArc;
         private float _swingUntil;
         private float _hurtUntil;
-        private bool _tinted;
+        private float _healUntil;
+        private Color? _tint;
 
         private void Awake()
         {
@@ -50,12 +52,19 @@ namespace Game.Client
         {
             if (_motor != null) _motor.Swung += OnSwung;
             if (_health != null) _health.HealthChanged += OnHealthChanged;
+            MagicEvents.HealStarted += OnHealStarted;
+        }
+
+        private void OnHealStarted(PlayerHealth target, float seconds)
+        {
+            if (target == _health) _healUntil = Time.time + seconds;
         }
 
         private void OnDisable()
         {
             if (_motor != null) _motor.Swung -= OnSwung;
             if (_health != null) _health.HealthChanged -= OnHealthChanged;
+            MagicEvents.HealStarted -= OnHealStarted;
         }
 
         private void OnSwung(int comboIndex) => _swingUntil = Time.time + _swingFlashSeconds;
@@ -75,21 +84,28 @@ namespace Game.Client
             if (_swingArc != null) _swingArc.SetActive(!dead && Time.time < _swingUntil);
             if (_shieldIndicator != null) _shieldIndicator.SetActive(!dead && _motor != null && _motor.IsBlocking);
 
-            bool hurt = !dead && Time.time < _hurtUntil;
-            if (hurt != _tinted) SetTint(hurt);
+            // Prioridade: vermelho (dano) > verde (cura) > azul-claro (lentidão do gelo).
+            Color? tint = null;
+            if (!dead)
+            {
+                if (Time.time < _hurtUntil) tint = new Color(1f, 0.25f, 0.25f);
+                else if (Time.time < _healUntil) tint = new Color(0.4f, 1f, 0.4f);
+                else if (_motor != null && _motor.IsSlowed) tint = new Color(0.55f, 0.8f, 1f);
+            }
+            if (tint != _tint) SetTint(tint);
         }
 
-        private void SetTint(bool red)
+        private void SetTint(Color? tint)
         {
-            _tinted = red;
+            _tint = tint;
             foreach (Renderer r in _modelRenderers)
             {
                 if (r == null) continue;
-                if (red)
+                if (tint.HasValue)
                 {
                     r.GetPropertyBlock(_block);
-                    _block.SetColor(BaseColorId, new Color(1f, 0.25f, 0.25f));
-                    _block.SetColor(ColorId, new Color(1f, 0.25f, 0.25f));
+                    _block.SetColor(BaseColorId, tint.Value);
+                    _block.SetColor(ColorId, tint.Value);
                     r.SetPropertyBlock(_block);
                 }
                 else
@@ -156,6 +172,15 @@ namespace Game.Client
             GUI.DrawTexture(new Rect(x - 1f, y - 1f, width + 2f, height + 2f), Texture2D.whiteTexture);
             GUI.color = _health.IsDead ? Color.gray : Color.Lerp(Color.red, Color.green, fill);
             GUI.DrawTexture(new Rect(x, y, width * fill, height), Texture2D.whiteTexture);
+
+            if (_magic != null && !_health.IsDead)
+            {
+                float mana = _magic.MaxMana > 0f ? Mathf.Clamp01(_magic.Mana / _magic.MaxMana) : 0f;
+                GUI.color = Color.black;
+                GUI.DrawTexture(new Rect(x - 1f, y + height + 1f, width + 2f, 6f), Texture2D.whiteTexture);
+                GUI.color = new Color(0.25f, 0.45f, 1f);
+                GUI.DrawTexture(new Rect(x, y + height + 2f, width * mana, 4f), Texture2D.whiteTexture);
+            }
             GUI.color = previous;
 
             if (_health.IsDead)
