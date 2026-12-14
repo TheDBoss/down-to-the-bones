@@ -87,8 +87,9 @@ namespace Game.Editor
                     "A cena Dungeon e o prefab Player já existem e serão recriados. Continuar?", "Recriar", "Cancelar"))
                 return;
 
+            RoomLibrary rooms = RoomPrefabBuilder.BuildAll();
             NetworkObject player = BuildPlayerPrefab();
-            BuildScene(player);
+            BuildScene(player, rooms);
             Debug.Log("[Fase 0] Cena Dungeon e prefab Player prontos.");
         }
 
@@ -162,7 +163,7 @@ namespace Game.Editor
             return prefab.GetComponent<NetworkObject>();
         }
 
-        private static void BuildScene(NetworkObject playerPrefab)
+        private static void BuildScene(NetworkObject playerPrefab, RoomLibrary rooms)
         {
             EnsureFolder(Path.GetDirectoryName(ScenePath));
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -170,13 +171,18 @@ namespace Game.Editor
             Camera cam = Camera.main;
             if (cam != null) cam.gameObject.AddComponent<IsometricCameraFollow>();
 
-            var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floor.name = "Floor";
-            floor.transform.localScale = new Vector3(5f, 1f, 5f);
+            // Sem chão fixo (tarefa 8): o andar é montado em tempo de execução pelo DungeonNetwork, a partir da seed.
+            Light sun = Object.FindAnyObjectByType<Light>();
+            if (sun != null) sun.intensity = 0.6f;
 
             var nmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NetworkManagerPrefabPath);
             var nm = (GameObject)PrefabUtility.InstantiatePrefab(nmPrefab);
             nm.AddComponent<NetworkBootstrap>();
+            var dungeon = nm.AddComponent<DungeonNetwork>();
+            // Recarrega pelo caminho: a referência de antes da cena nova pode ter sido descarregada.
+            rooms = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            if (rooms == null) Debug.LogError("[Fase 0] RoomLibrary não encontrada.");
+            SetProperty(dungeon, "_library", p => p.objectReferenceValue = rooms);
 
             var spawner = nm.GetComponent<PlayerSpawner>();
             spawner.SetPlayerPrefab(playerPrefab);
@@ -188,14 +194,6 @@ namespace Game.Editor
 
             AddMagicFeedback();
 
-            // Dois pilares para testar projéteis batendo em parede.
-            foreach (Vector3 pos in new[] { new Vector3(0f, 1.5f, 7f), new Vector3(-7f, 1.5f, -3f) })
-            {
-                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                pillar.name = "Pillar";
-                pillar.transform.position = pos;
-                pillar.transform.localScale = new Vector3(1.5f, 3f, 1.5f);
-            }
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

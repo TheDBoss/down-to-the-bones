@@ -174,7 +174,8 @@ namespace Game.Net
             if (LogPositions && TimeManager.Tick % 30 == 0)
             {
                 Vector3 p = transform.position;
-                Debug.Log($"[Pos] dono={OwnerId} pos={p.x:F2},{p.z:F2} giro={transform.eulerAngles.y:F0} servidor={IsServerStarted}");
+                string floor = DungeonRuntime.Current == null ? "-" : DungeonRuntime.Current.IsWalkable(p) ? "ok" : "FORA";
+                Debug.Log($"[Pos] dono={OwnerId} pos={p.x:F2},{p.z:F2} giro={transform.eulerAngles.y:F0} servidor={IsServerStarted} andar={floor}");
             }
         }
 
@@ -293,6 +294,14 @@ namespace Game.Net
                 {
                     input.WeaponRequest = (byte)(tick % 150 == 0 ? 1 : 0);
                     input.Block = (tick / 60) % 2 == 0;
+                    // Anda numa direção diferente a cada 2 s para esbarrar nas paredes e passar pelas portas.
+                    input.Move = ((tick / 60) % 4) switch
+                    {
+                        0 => Vector2.up,
+                        1 => Vector2.right,
+                        2 => Vector2.down,
+                        _ => Vector2.left,
+                    };
                 }
                 else
                 {
