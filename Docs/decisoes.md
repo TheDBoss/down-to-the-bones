@@ -1,0 +1,102 @@
+# Decisões de design (registro)
+
+Fonte: conversa do Luiz no projeto, em 14/12/2026, resumida pelo Claude do projeto. Isto é o registro, não o documento de requisitos (v0.4).
+
+- **DECIDIDO:** vale para o jogo e pode ser implementado.
+- **PROPOSTO:** ainda não implementar sem o ok do Luiz.
+
+## DECIDIDO
+
+### Jogo
+- Nome: **Down to the Bones**.
+- Gênero: extração + base.
+- Plataforma e modelo: PC/Steam, só online, free-to-play com loja só de cosméticos.
+- Visual: masmorras escuras, com a câmera já escolhida.
+
+### Combate e controles
+- O jogador tem **uma arma equipada**, sem troca rápida.
+- Não existe habilidade suprema.
+
+| Tecla | Função |
+| --- | --- |
+| Botão esquerdo | ataque básico da arma |
+| Botão direito | habilidade da arma |
+| Q | habilidade da armadura, só de defesa ou furtividade (ver tabela abaixo) |
+| E | Relíquia (utilidade) |
+| Espaço | esquiva definida pelas botas (só movimento) |
+| 1–5 | bolsa de consumíveis |
+| F | interagir |
+
+| Armadura | Habilidade do Q |
+| --- | --- |
+| Leve | Passos de Sombra |
+| Média | Pele de Pedra |
+| Pesada | Grito |
+
+- **Consumíveis da bolsa:** poções, runas, pergaminhos de magia de uso único (com raridade), bombas, frascos e bandagens.
+- **Tamanho da bolsa:** a raridade dá de 1 a 5 espaços.
+
+### Raridades
+
+| Raridade | Cor |
+| --- | --- |
+| Comum | cinza |
+| Incomum | verde |
+| Raro | azul |
+| Épico | roxo |
+| Lendário | dourado |
+| Sazonal | vermelho |
+
+- Cada cor dá cerca de +9% de poder sobre a anterior. Sazonal tem o mesmo poder do Lendário.
+- O elemento (fogo, gelo) é só skin.
+- Uma skin nunca muda tempo de golpe, alcance ou aviso.
+
+### Armas
+- **Famílias:** Marcial, Distância, Mágico e Ocultismo.
+- **Mágico:**
+  - Cajado: artilharia em área, ~12 m.
+  - Varinha: raio contínuo de duelista, ~7 m.
+- **Ocultismo:** usa "Tomo" (nunca "Tomo de Ossos") e Totem.
+
+### Morte e loot
+| Morte por | Perde | Mantém |
+| --- | --- | --- |
+| Jogador | tudo | nada |
+| Monstro | a mochila | o equipamento |
+
+- **Mochilas:** há 4, de capacidade crescente.
+- **Bolso mágico:** 4 raridades, guarda de 1 a 4 itens a salvo em qualquer morte.
+- **Tipos de loot (5):**
+  - Tesouros, só para vender;
+  - Materiais;
+  - Equipamento;
+  - Consumíveis;
+  - Selos.
+- **Mercador** dentro da masmorra: paga em ouro, que vai para a mochila e se perde ao morrer.
+
+### Mundo
+- A masmorra está sempre ligada, com entrada a qualquer hora (drop-in).
+- Quem morre reentra em qualquer instância.
+- Cada servidor é um mundo, com wipe a cada ~14 dias (ajustável).
+- A base é por servidor, com defensores e armadilhas.
+- Atacar uma base (raid) exige ferramentas, do tipo decodificador.
+
+## PROPOSTO (não implementar sem ok)
+- Medidor de Ganância, níveis 1 a 5.
+- Andares com instâncias próprias.
+- Selos que invocam chefes numa arena.
+- Aríete e Quebra-Runas.
+- 5 funções de defensores, com Caldeirão de Almas.
+- Ciclo de wipe de 14 × 7.
+- Subtipos das famílias de armas.
+- Modelo de skins.
+
+## Aguardando o Luiz (ideias da noite de 14/12)
+Ver `Docs/ideias-noturnas.md`:
+- salas novas;
+- eventos do andar;
+- sons;
+- fogo amigo.
+
+## O que já mudou no protótipo
+- **Etapa A (equipamento e controles):** ver `Docs/etapa-a-equipamento.md`.
