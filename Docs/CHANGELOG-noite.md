@@ -17,7 +17,7 @@ Uma entrada por commit, em ordem.
   - A interrupção da extração por dano não aconteceu ao vivo no teste dos bots. Ela está coberta por um teste EditMode.
   - Itens, porta e mochila usam modelos provisórios.
 
-## (hash no commit seguinte) — tarefa 11: telemetria em JSON
+## 6992674 — tarefa 11: telemetria em JSON
 
 - **O quê:** um arquivo `.jsonl` por partida (ao lado do exe em `Telemetry/`, ou `-telemetry <pasta>`) com match_start, player_damage, monster_damage, player_death, monster_kill, loot_pickup, extract, match_end e outros; `Tools/telemetry-summary.ps1` mostra vitórias, dano por família/arma, quem matou quem e loot extraído/perdido. Bots agora jogam partidas seguidas (`-botonce` para parar após uma).
 - **Por quê:** item 1 da fila da noite; base para balancear.
