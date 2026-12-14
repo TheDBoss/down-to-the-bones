@@ -34,9 +34,15 @@ namespace Game.Shared
             return Mathf.Max(current + gravity * delta, MaxFallSpeed);
         }
 
-        /// <summary>Velocidade horizontal no mundo para o input da tela (WASD), em m/s.</summary>
-        public static Vector3 HorizontalVelocity(Vector2 input) =>
-            IsoMath.ScreenToWorld(SanitizeInput(input)) * MoveSpeed;
+        /// <summary>
+        /// Velocidade horizontal em m/s. O input já vem em direção do mundo (X, Z): o cliente converte o WASD
+        /// com o giro da sua câmera antes de enviar, assim a câmera pode girar sem mudar a regra no servidor.
+        /// </summary>
+        public static Vector3 HorizontalVelocity(Vector2 worldInput)
+        {
+            Vector2 v = SanitizeInput(worldInput);
+            return new Vector3(v.x, 0f, v.y) * MoveSpeed;
+        }
 
         private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
     }

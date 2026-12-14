@@ -52,6 +52,7 @@ namespace Game.Editor
             SetProperty(fx, "_explosionMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "Explosion.mat", new Color(1f, 0.4f, 0.1f, 0.45f)));
             SetProperty(fx, "_frostMaterial", p => p.objectReferenceValue = LoadOrCreateMaterial(dir + "FrostCone.mat", new Color(0.4f, 0.8f, 1f, 0.45f)));
             go.AddComponent<CombatHud>();
+            go.AddComponent<TuningPanel>();
         }
 
         private static CombatSettings LoadOrCreateCombatSettings()
@@ -138,6 +139,7 @@ namespace Game.Editor
 
             // Magia (tarefa 7): mana e magias, números no asset de dados.
             var magic = root.AddComponent<PlayerMagic>();
+            root.AddComponent<PlayerTorch>(); // luz do personagem (só visual)
             SetProperty(magic, "_settings", p => p.objectReferenceValue = LoadOrCreateMagicSettings());
 
             GameObject shield = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -168,12 +170,18 @@ namespace Game.Editor
             EnsureFolder(Path.GetDirectoryName(ScenePath));
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
+            // Câmera em perspectiva e clima escuro (etapa clima e câmera).
             Camera cam = Camera.main;
-            if (cam != null) cam.gameObject.AddComponent<IsometricCameraFollow>();
+            if (cam != null)
+            {
+                MoodBuilder.SetupCamera(cam);
+                var follow = cam.gameObject.AddComponent<DungeonCamera>();
+                SetProperty(follow, "_settings", p => p.objectReferenceValue = MoodBuilder.LoadOrCreateCameraSettings());
+            }
 
             // Sem chão fixo (tarefa 8): o andar é montado em tempo de execução pelo DungeonNetwork, a partir da seed.
-            Light sun = Object.FindAnyObjectByType<Light>();
-            if (sun != null) sun.intensity = 0.6f;
+            MoodBuilder.ApplyLighting(Object.FindAnyObjectByType<Light>());
+            MoodBuilder.CreateVolume();
 
             var nmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NetworkManagerPrefabPath);
             var nm = (GameObject)PrefabUtility.InstantiatePrefab(nmPrefab);

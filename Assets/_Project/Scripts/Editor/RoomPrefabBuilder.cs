@@ -85,15 +85,9 @@ namespace Game.Editor
             CornerPillar(walls, new Vector3(0f, 0f, h), true);
             CornerPillar(walls, new Vector3(w, 0f, h), false);
 
-            // Luz simples no centro.
-            var lightGo = Child(root.transform, "Luz");
-            lightGo.localPosition = new Vector3(w / 2f, 6f, h / 2f);
-            var light = lightGo.gameObject.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.range = Mathf.Max(w, h) * 1.1f + 4f;
-            light.intensity = 2.5f;
-            light.color = t.Type == RoomType.Exit ? new Color(0.6f, 0.9f, 1f) : new Color(1f, 0.85f, 0.65f);
-            light.shadows = LightShadows.None;
+            // Masmorra escura: só tochas fracas nas paredes altas (norte e leste), para orientação.
+            WallTorch(t, walls, Dir.North);
+            WallTorch(t, walls, Dir.East);
 
             Transform content = Child(root.transform, "Conteudo");
             switch (t.Id)
@@ -182,6 +176,19 @@ namespace Game.Editor
             disc.transform.localPosition = center + Vector3.up * 0.08f;
             disc.transform.localScale = new Vector3(3f, 0.03f, 3f);
             disc.GetComponent<MeshRenderer>().sharedMaterial = PortalMaterial();
+
+            // Brilho azul do portal, pulsando devagar: dá para achar a saída no escuro.
+            Transform glow = Child(c, "Brilho do portal");
+            glow.localPosition = center + Vector3.up * 1.5f;
+            var light = glow.gameObject.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(0.35f, 0.8f, 1f);
+            light.intensity = 3f;
+            light.range = 9f;
+            light.shadows = LightShadows.None;
+            var pulse = glow.gameObject.AddComponent<TorchFlicker>();
+            pulse.Amount = 0.25f;
+            pulse.Speed = 1.2f;
         }
 
         // ---------- Paredes e portas ----------
@@ -254,6 +261,47 @@ namespace Game.Editor
             tr.localPosition = pos;
             Piece("pillar", tr, Vector3.zero, 0f, low ? new Vector3(0.8f, LowWallScale, 0.8f) : new Vector3(0.8f, 1f, 0.8f));
             Box(tr, "Colisor", new Vector3(0f, WallHeight / 2f, 0f), new Vector3(1.2f, WallHeight, 1.2f));
+        }
+
+        /// <summary>
+        /// Tocha presa na parede de um lado, na célula mais central que não seja porta. Luz fraca, sem sombra
+        /// (sombras de luz pontual são caras; só a tocha do jogador local tem).
+        /// </summary>
+        private static void WallTorch(RoomTemplate t, Transform parent, Dir side)
+        {
+            int count = side == Dir.North ? t.Width : t.Height;
+            int chosen = -1;
+            for (int k = 0; k < count && chosen < 0; k++)
+            {
+                // Do centro para fora: c, c+1, c-1, c+2...
+                int i = count / 2 + ((k % 2 == 0) ? k / 2 : -(k / 2 + 1));
+                if (i < 0 || i >= count) continue;
+                bool door = false;
+                foreach (SocketDef s in t.Sockets)
+                    if (s.Dir == side && (side == Dir.North ? s.X : s.Y) == i) door = true;
+                if (!door) chosen = i;
+            }
+            if (chosen < 0) return;
+
+            float w = t.Width * Cell, h = t.Height * Cell;
+            Vector3 pos;
+            float yaw;
+            if (side == Dir.North) { pos = new Vector3((chosen + 0.5f) * Cell, 2.2f, h - 0.5f); yaw = 180f; }
+            else { pos = new Vector3(w - 0.5f, 2.2f, (chosen + 0.5f) * Cell); yaw = 270f; }
+
+            Transform tr = Child(parent, $"Tocha {side}");
+            tr.localPosition = pos;
+            tr.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            Piece("torch_mounted", tr, Vector3.zero, 0f, Vector3.one);
+            Transform lightTr = Child(tr, "Luz");
+            lightTr.localPosition = new Vector3(0f, 0.6f, 0.6f);
+            var light = lightTr.gameObject.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.6f, 0.3f);
+            light.intensity = 1.6f;
+            light.range = 7f;
+            light.shadows = LightShadows.None;
+            lightTr.gameObject.AddComponent<TorchFlicker>();
         }
 
         // ---------- Corredores ----------

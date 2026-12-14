@@ -45,7 +45,8 @@ namespace Game.Shared
         /// </summary>
         public static Vector3 Direction(Vector2 moveInput, Vector3 facing)
         {
-            Vector3 move = IsoMath.ScreenToWorld(PlayerMovement.SanitizeInput(moveInput));
+            Vector2 m = PlayerMovement.SanitizeInput(moveInput); // já em direção do mundo
+            Vector3 move = new Vector3(m.x, 0f, m.y);
             if (move.sqrMagnitude > 1e-4f) return move.normalized;
             facing.y = 0f;
             return facing.sqrMagnitude > 1e-6f ? facing.normalized : Vector3.forward;

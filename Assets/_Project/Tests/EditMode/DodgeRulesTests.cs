@@ -50,7 +50,7 @@ namespace Game.Tests
         public void Direction_UsesMoveWhenMoving_ElseFacing()
         {
             Vector3 moving = DodgeRules.Direction(Vector2.up, Vector3.right);
-            Assert.That(Vector3.Distance(moving, IsoMath.ScreenToWorld(Vector2.up)), Is.LessThan(1e-4f));
+            Assert.That(Vector3.Distance(moving, Vector3.forward), Is.LessThan(1e-4f)); // input já em direção do mundo
 
             Vector3 still = DodgeRules.Direction(Vector2.zero, new Vector3(2f, 1f, 0f));
             Assert.That(Vector3.Distance(still, Vector3.right), Is.LessThan(1e-4f));

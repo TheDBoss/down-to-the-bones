@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Game.Client;
 using Game.Shared;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -78,6 +79,61 @@ namespace Game.Editor
             Render(cam, Path.Combine(dir, $"andar-seed{seed}-iso.png"));
 
             Debug.Log($"[Captura] seed={seed} hash={layout.Hash():X8} salas={DungeonRuntime.Describe(layout)} -> {dir}");
+        }
+
+        /// <summary>
+        /// Captura da vista do jogo no escuro (câmera em perspectiva, tocha, tochas de parede, pós-processamento).
+        /// Linha de comando: -executeMethod Game.Editor.DungeonPreview.CaptureMood [-seed N]
+        /// </summary>
+        [MenuItem("Down to the Bones/Fase 0/Capturar vista no escuro (Docs/img)")]
+        public static void CaptureMood()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-seed");
+            int seed = i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int s) ? s : 42;
+
+            var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            if (library == null) library = RoomPrefabBuilder.BuildAll();
+            CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var sun = new GameObject("Sol").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            MoodBuilder.ApplyLighting(sun);
+            MoodBuilder.CreateVolume();
+
+            DungeonLayout layout = DungeonGenerator.Generate(seed);
+            GameObject root = DungeonAssembler.Build(layout, library);
+            var spawns = DungeonAssembler.Markers(root, MarkerKind.PlayerSpawn);
+            Vector3 player = spawns[0].transform.position;
+            player.y = 0f;
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx");
+            var hero = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            hero.transform.SetPositionAndRotation(player, Quaternion.Euler(0f, 60f, 0f));
+            var torch = new GameObject("Tocha").AddComponent<Light>();
+            torch.transform.SetParent(hero.transform, false);
+            torch.transform.localPosition = PlayerTorch.LocalOffset;
+            PlayerTorch.Configure(torch, settings, true);
+
+            // Um segundo esqueleto na beira da luz.
+            var other = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            other.transform.SetPositionAndRotation(player + new Vector3(5.5f, 0f, 3.5f), Quaternion.Euler(0f, 230f, 0f));
+
+            var camGo = new GameObject("Camera");
+            var cam = camGo.AddComponent<Camera>();
+            MoodBuilder.SetupCamera(cam);
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 200f;
+            Quaternion rot = Quaternion.Euler(settings.Pitch, settings.Yaw, 0f);
+            camGo.transform.SetPositionAndRotation(player + Vector3.up - rot * Vector3.forward * settings.Distance, rot);
+
+            string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img"));
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "clima-camera.png");
+            Render(cam, path);
+            Debug.Log($"[Captura] clima seed={seed} distancia={settings.Distance} fov={settings.FieldOfView} inclinacao={settings.Pitch} -> {path}");
         }
 
         /// <summary>Esferas coloridas só na captura, para os marcadores (vazios no jogo) aparecerem.</summary>

@@ -22,7 +22,7 @@ namespace Game.Net
         /// <summary>Input de um tick.</summary>
         public struct MoveInput : IReplicateData
         {
-            /// <summary>WASD na tela, módulo até 1.</summary>
+            /// <summary>Direção de movimento no plano XZ do mundo (x = X, y = Z), módulo até 1. O cliente converte o WASD.</summary>
             public Vector2 Move;
             /// <summary>Direção da mira no plano XZ do mundo (x = X, y = Z). Zero mantém a mira atual.</summary>
             public Vector2 Aim;
@@ -215,8 +215,12 @@ namespace Game.Net
             Keyboard kb = Keyboard.current;
             if (kb != null)
             {
-                input.Move.x = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
-                input.Move.y = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
+                var screen = new Vector2(
+                    (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f),
+                    (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f));
+                // WASD relativo à tela, convertido com o giro atual da câmera; o servidor recebe a direção no mundo.
+                Vector3 world = IsoMath.ScreenToWorld(screen, IsoMath.ViewYaw);
+                input.Move = new Vector2(world.x, world.z);
             }
             input.Block = Mouse.current != null && Mouse.current.rightButton.isPressed;
 
@@ -279,7 +283,7 @@ namespace Game.Net
 
                 float distance = to.magnitude;
                 input.AimDistance = distance;
-                Vector3 local = Quaternion.Euler(0f, -IsoMath.CameraYaw, 0f) * (distance > 1e-3f ? to / distance : Vector3.forward);
+                Vector3 local = distance > 1e-3f ? to / distance : Vector3.forward; // direção no mundo
                 float elapsed = Time.realtimeSinceStartup;
 
                 if (OwnerId % 2 == 0)
