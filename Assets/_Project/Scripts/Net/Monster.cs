@@ -317,6 +317,8 @@ namespace Game.Net
             if (_dead.Value || damage <= 0) return;
             _health.Value = CombatRules.ApplyDamage(_health.Value, damage);
             Debug.Log($"[Combate] dano atacante={Combatants.Name(attacker)} vitima={LogName} arma={source} dano={damage} vida={_health.Value}");
+            TelemetryLog.Write("monster_damage", "monstro", LogName, "tipo", KindName, "atacante", Combatants.Name(attacker),
+                "arma", source, "familia", TelemetryJson.WeaponFamily(source), "dano", damage, "vida", _health.Value);
 
             if (attacker is PlayerHealth player && !player.IsOut)
             {
@@ -331,6 +333,8 @@ namespace Game.Net
             _state = MonsterState.Dead;
             if (_agent != null) _agent.enabled = false;
             Debug.Log($"[Combate] morte atacante={Combatants.Name(attacker)} vitima={LogName} arma={source}");
+            TelemetryLog.Write("monster_kill", "monstro", LogName, "tipo", KindName, "assassino", Combatants.Name(attacker),
+                "assassino_tipo", TelemetryLog.Kind(attacker), "arma", source, "familia", TelemetryJson.WeaponFamily(source));
             ServerDied?.Invoke(this);
             StartCoroutine(DespawnLater());
         }

@@ -19,7 +19,8 @@ namespace Game.Net
         private readonly PlayerHealth _health;
         private readonly PlayerRun _run;
         private readonly bool _staff;
-        private readonly float _startTime;
+        private float _startTime;
+        private static readonly bool Once = Array.IndexOf(Environment.GetCommandLineArgs(), "-botonce") >= 0;
 
         private static NavMeshDataInstance _nav;
         private static GameObject _navRoot;
@@ -65,9 +66,11 @@ namespace Game.Net
                 if (_match == 0) _match = state.Match;
                 if (state.Match > _match && _stoppedAt < 0f)
                 {
-                    _stoppedAt = Time.time;
                     Debug.Log($"[Bot] dono={_motor.OwnerId} partida nova={state.Match} mochila={LootRules.Describe(_run.Counts())} " +
-                              $"pos={_motor.transform.position.x:F1},{_motor.transform.position.z:F1}; parando");
+                              $"pos={_motor.transform.position.x:F1},{_motor.transform.position.z:F1}; {(Once ? "parando" : "jogando de novo")}");
+                    _match = state.Match;
+                    if (Once) _stoppedAt = Time.time;
+                    else ResetForNewMatch();
                 }
             }
             if (_stoppedAt >= 0f) return input;
@@ -187,6 +190,19 @@ namespace Game.Net
 
         /// <summary>O outro morreu com loot (há mochila no chão) ou já se passaram 90 s.</summary>
         private bool HasBackpackOrLater() => NearestDrop(_motor.transform.position, true, 500f) != null || Time.time - _startTime > 150f;
+
+        private void ResetForNewMatch()
+        {
+            _diedOnce = false;
+            _spikeDeath = false;
+            _sawOtherDie = false;
+            _interrupted = false;
+            _leavePortalUntil = 0f;
+            _startTime = Time.time;
+            _goal = "";
+            _fightTarget = null;
+            _pathGoal = new Vector3(float.MaxValue, 0f, 0f);
+        }
 
         private void SetGoal(string goal)
         {

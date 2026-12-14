@@ -85,6 +85,9 @@ namespace Game.Net
                 InstanceFinder.ServerManager.Spawn(state.gameObject);
             }
             int match = RunState.Instance != null ? RunState.Instance.Match : 1;
+            TelemetryLog.BeginMatch(match, seed);
+            TelemetryLog.Write("match_start", "partida", match, "seed", seed, "jogadores", PlayerRun.All.Count, "baus", RunFloor.Chests.Count,
+                "limite_s", _limitSeconds);
             Debug.Log($"[Partida] inicio partida={match} seed={seed} baus={RunFloor.Chests.Count} espinhos={RunFloor.Plates.Count} " +
                       $"porta={RunFloor.HasDoor} portal={RunFloor.HasPortal} limite={_limitSeconds:F0}s");
         }
@@ -156,6 +159,8 @@ namespace Game.Net
                 nearest.ServerAdd(drop.Item, drop.Count);
                 Telemetry($"loot_pickup jogador={nearest.OwnerId} item={LootSettings.Name(drop.Item)} qtd={drop.Count} " +
                           $"valor={drop.Count * _loot.Value(drop.Item)} mochila={nearest.ServerBag.Value(_loot)}");
+                TelemetryLog.Write("loot_pickup", "jogador", nearest.OwnerId, "item", LootSettings.Name(drop.Item), "qtd", drop.Count,
+                    "valor", drop.Count * _loot.Value(drop.Item), "mochila", nearest.ServerBag.Value(_loot));
                 if (drop.Item == ItemId.Key) nearest.ServerNotice("Você pegou a chave do Tesouro");
                 drop.ServerMarkTaken();
             }
@@ -174,6 +179,7 @@ namespace Game.Net
                 _keyDropped = true;
                 LootDrop.SpawnItem(_dropPrefab, Scatter(pos, 0.3f), ItemId.Key, 1);
                 Telemetry($"key_drop monstro={monster.LogName} pos={pos.x:F1},{pos.z:F1}");
+                TelemetryLog.Write("key_drop", "monstro", monster.LogName);
             }
         }
 
@@ -187,6 +193,7 @@ namespace Game.Net
                 parts.Add($"{LootSettings.Name(item)}x{count}");
             }
             Telemetry($"loot_drop fonte={source} itens={(parts.Count > 0 ? string.Join(",", parts) : "nada")}");
+            TelemetryLog.Write("loot_drop", "fonte", source, "itens", parts.Count > 0 ? string.Join(",", parts) : "nada");
         }
 
         /// <summary>Ponto no chão perto de <paramref name="center"/> (no NavMesh, para não cair dentro de parede).</summary>
@@ -218,6 +225,7 @@ namespace Game.Net
                     Vector3 front = RunFloor.Flat(chest.Position) + (toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : Vector3.forward) * 1.5f;
                     string name = chest.Treasure ? "bau_tesouro" : "bau_comum";
                     Telemetry($"chest_open jogador={run.OwnerId} bau={target.Index} tipo={name}");
+                    TelemetryLog.Write("chest_open", "jogador", run.OwnerId, "bau", target.Index, "tipo", name);
                     Drop(_loot.For(chest.Treasure ? LootSource.TreasureChest : LootSource.CommonChest), front, name);
                     break;
                 }
@@ -230,6 +238,7 @@ namespace Game.Net
                     RunState.Instance.ServerOpenDoor();
                     if (MonsterDirector.Instance != null) MonsterDirector.Instance.Rebake(); // monstros passam a usar a porta
                     Telemetry($"door_open jogador={run.OwnerId}");
+                    TelemetryLog.Write("door_open", "jogador", run.OwnerId);
                     break;
                 case InteractKind.Backpack:
                 {
@@ -238,6 +247,8 @@ namespace Game.Net
                     run.ServerAddAll(contents);
                     Telemetry($"backpack_pickup jogador={run.OwnerId} mochila=\"{bag.Label}\" valor={LootRules.Value(contents, _loot)} " +
                               $"itens=\"{LootRules.Describe(contents)}\"");
+                    TelemetryLog.Write("backpack_pickup", "jogador", run.OwnerId, "mochila", bag.Label, "valor", LootRules.Value(contents, _loot),
+                        "itens", contents);
                     run.ServerNotice($"Pegou a {bag.Label}: {LootRules.Describe(contents)}");
                     bag.ServerMarkTaken();
                     break;
@@ -247,10 +258,13 @@ namespace Game.Net
 
         // ---------- Morte e extração ----------
 
-        public void ServerOnPlayerDeath(PlayerRun run, string cause, string weapon)
+        public void ServerOnPlayerDeath(PlayerRun run, ICombatant attacker, string weapon)
         {
+            string cause = Combatants.Name(attacker);
             int[] contents = run.ServerTakeAll();
             int value = LootRules.Value(contents, _loot);
+            TelemetryLog.Write("player_death", "vitima", run.OwnerId, "assassino", cause, "assassino_tipo", TelemetryLog.Kind(attacker),
+                "arma", weapon, "familia", TelemetryJson.WeaponFamily(weapon), "valor_perdido", value, "itens", contents);
             Telemetry($"player_death jogador={run.OwnerId} causa={cause} arma={weapon} valor_perdido={value} itens=\"{LootRules.Describe(contents)}\"");
             bool any = false;
             foreach (int c in contents) any |= c > 0;
@@ -266,6 +280,8 @@ namespace Game.Net
             run.ServerSetStatus(RunStatus.Extracted, value);
             Telemetry($"extract jogador={run.OwnerId} valor={value} itens=\"{LootRules.Describe(run.ServerBag.Counts)}\" " +
                       $"tempo={Time.time - _matchStart:F0}s");
+            TelemetryLog.Write("extract", "jogador", run.OwnerId, "valor", value, "itens", (int[])run.ServerBag.Counts.Clone(),
+                "tempo_s", Time.time - _matchStart);
             run.ServerNotice($"Você extraiu com {value} de ouro");
             CheckEnd();
         }
@@ -298,6 +314,7 @@ namespace Game.Net
                 {
                     text.Append($"Jogador {run.OwnerId}: extraiu com {run.ExtractedValue} de ouro ({LootRules.Describe(run.ServerBag.Counts)})\n");
                     results.Add($"{run.OwnerId}:extraiu:{run.ExtractedValue}");
+                    TelemetryLog.Write("player_result", "jogador", run.OwnerId, "resultado", "extraiu", "valor", run.ExtractedValue);
                 }
                 else
                 {
@@ -307,9 +324,11 @@ namespace Game.Net
                     run.ServerSetStatus(RunStatus.Waiting);
                     text.Append($"Jogador {run.OwnerId}: não extraiu, perdeu {value} de ouro\n");
                     results.Add($"{run.OwnerId}:nao_extraiu:{value}");
+                    TelemetryLog.Write("player_result", "jogador", run.OwnerId, "resultado", "nao_extraiu", "valor_perdido", value);
                 }
             }
             Telemetry($"match_end partida={match} motivo={reason} duracao={elapsed:F0}s resultado={string.Join(";", results)}");
+            TelemetryLog.Write("match_end", "partida", match, "motivo", reason, "duracao_s", elapsed, "resultado", string.Join(";", results));
             float delay = _match.RestartDelaySeconds;
             text.Append($"Andar novo em {delay:F0} s...");
             RunState.Instance.ServerEndMatch(text.ToString(), delay);

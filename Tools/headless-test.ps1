@@ -1,4 +1,4 @@
-# Teste headless: servidor + 2 clientes bots (-botmove) com lag simulado.
+﻿# Teste headless: servidor + 2 clientes bots (-botmove) com lag simulado.
 # Uso: powershell -File Tools\headless-test.ps1 [-Seconds 300] [-Lag 150] [-Seed 42] [-Port 7790] [-Extra ""]
 param([int]$Seconds = 300, [int]$Lag = 150, [int]$Seed = 42, [int]$Port = 7790, [string]$Extra = "")
 $root = Split-Path $PSScriptRoot -Parent

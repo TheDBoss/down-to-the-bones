@@ -131,13 +131,15 @@ namespace Game.Net
 
             _health.Value = CombatRules.ApplyDamage(_health.Value, damage);
             Debug.Log($"[Combate] dano atacante={Id(attacker)} vitima={OwnerId} arma={weapon} dano={damage} vida={_health.Value}");
+            TelemetryLog.Write("player_damage", "vitima", OwnerId, "atacante", Id(attacker), "atacante_tipo", TelemetryLog.Kind(attacker),
+                "arma", weapon, "familia", TelemetryJson.WeaponFamily(weapon), "dano", damage, "vida", _health.Value);
 
             if (_health.Value > 0) return;
 
             _dead.Value = true;
             Debug.Log($"[Combate] morte atacante={Id(attacker)} vitima={OwnerId} arma={weapon}");
             ObserversDied(attacker is PlayerHealth p ? p.OwnerId : -1);
-            if (RunDirector.Instance != null && _run != null) RunDirector.Instance.ServerOnPlayerDeath(_run, Id(attacker), weapon);
+            if (RunDirector.Instance != null && _run != null) RunDirector.Instance.ServerOnPlayerDeath(_run, attacker, weapon);
             StartCoroutine(RespawnAfterDelay());
         }
 

@@ -166,13 +166,16 @@ namespace Game.Net
             {
                 case ExtractEvent.Started:
                     RunDirector.Telemetry($"extract_start jogador={OwnerId} valor={_inventory.Value(director.Loot)}");
+                    TelemetryLog.Write("extract_start", "jogador", OwnerId, "valor", _inventory.Value(director.Loot));
                     break;
                 case ExtractEvent.InterruptedDamage:
                     RunDirector.Telemetry($"extract_interrupt jogador={OwnerId} motivo=dano");
+                    TelemetryLog.Write("extract_interrupt", "jogador", OwnerId, "motivo", "dano");
                     ServerNotice("Extração interrompida: você levou dano");
                     break;
                 case ExtractEvent.InterruptedLeft:
                     RunDirector.Telemetry($"extract_interrupt jogador={OwnerId} motivo=saiu");
+                    TelemetryLog.Write("extract_interrupt", "jogador", OwnerId, "motivo", "saiu");
                     break;
                 case ExtractEvent.Completed:
                     director.ServerExtract(this);
