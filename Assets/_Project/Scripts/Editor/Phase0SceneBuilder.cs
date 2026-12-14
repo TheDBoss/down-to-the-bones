@@ -1,6 +1,6 @@
 using System.IO;
 using FishNet.Component.Spawning;
-using FishNet.Component.Transforming;
+using FishNet.Component.Transforming.Beta;
 using FishNet.Object;
 using Game.Client;
 using Game.Net;
@@ -47,32 +47,33 @@ namespace Game.Editor
             controller.height = 2f;
             controller.radius = 0.4f;
 
-            root.AddComponent<NetworkObject>();
-
-            var netTransform = root.AddComponent<NetworkTransform>();
-            var so = new SerializedObject(netTransform);
-            SerializedProperty clientAuth = so.FindProperty("_clientAuthoritative");
-            if (clientAuth != null) clientAuth.boolValue = false; // quem move é o servidor
-            else Debug.LogWarning("[Fase 0] Desmarque 'Client Authoritative' no NetworkTransform do Player.");
-            so.ApplyModifiedPropertiesWithoutUndo();
-
+            // Predição (tarefa 4): sem NetworkTransform. O estado vem do Replicate/Reconcile do PlayerMotor.
+            var netObject = root.AddComponent<NetworkObject>();
             root.AddComponent<PlayerMotor>();
 
+            GameObject visual;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerModelPath);
             if (model != null)
             {
-                var visual = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
-                visual.name = "Visual";
+                visual = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
             }
             else
             {
                 Debug.LogWarning($"[Fase 0] Modelo não encontrado em {PlayerModelPath}. Usando cápsula.");
-                var capsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                Object.DestroyImmediate(capsule.GetComponent<Collider>());
-                capsule.transform.SetParent(root.transform, false);
-                capsule.transform.localPosition = new Vector3(0f, 1f, 0f);
-                capsule.name = "Visual";
+                visual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                Object.DestroyImmediate(visual.GetComponent<Collider>());
+                visual.transform.SetParent(root.transform, false);
+                visual.transform.localPosition = new Vector3(0f, 1f, 0f);
             }
+            visual.name = "Visual";
+
+            // Suaviza só o visual entre ticks e nas correções do servidor; a raiz (física) salta para o valor certo.
+            var smoother = visual.AddComponent<NetworkTickSmoother>();
+            SetProperty(smoother, "_initializationSettings.TargetTransform", p => p.objectReferenceValue = root.transform);
+
+            SetProperty(netObject, "_enablePrediction", p => p.boolValue = true);
+            SetProperty(netObject, "_predictionType", p => p.enumValueIndex = 0); // Other (CharacterController)
+            SetProperty(netObject, "_enableStateForwarding", p => p.boolValue = true);
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
             Object.DestroyImmediate(root);
@@ -113,6 +114,19 @@ namespace Game.Editor
             var go = new GameObject(name);
             go.transform.position = new Vector3(x, 0.1f, 0f);
             return go.transform;
+        }
+
+        private static void SetProperty(Object target, string path, System.Action<SerializedProperty> set)
+        {
+            var so = new SerializedObject(target);
+            SerializedProperty prop = so.FindProperty(path);
+            if (prop == null)
+            {
+                Debug.LogError($"[Fase 0] Campo '{path}' não encontrado em {target.GetType().Name}.");
+                return;
+            }
+            set(prop);
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void EnsureFolder(string path)

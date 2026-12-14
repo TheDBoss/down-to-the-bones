@@ -1,7 +1,7 @@
 {
     "name": "Game.Server",
     "rootNamespace": "Game.Server",
-    "references": ["Game.Shared", "Game.Net", "FishNet.Runtime"],
+    "references": ["Game.Shared", "Game.Net", "FishNet.Runtime", "GameKit.Dependencies"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

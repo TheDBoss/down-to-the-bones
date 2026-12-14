@@ -1,7 +1,7 @@
 {
     "name": "Game.Editor",
     "rootNamespace": "Game.Editor",
-    "references": ["Game.Shared", "Game.Net", "Game.Client", "FishNet.Runtime"],
+    "references": ["Game.Shared", "Game.Net", "Game.Client", "FishNet.Runtime", "GameKit.Dependencies"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
