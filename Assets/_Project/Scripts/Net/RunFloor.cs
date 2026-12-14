@@ -55,7 +55,7 @@ namespace Game.Net
                 Chests.Add(new Chest
                 {
                     Position = m.transform.position,
-                    Treasure = room != null && room.TemplateId == "treasure",
+                    Treasure = room != null && RoomCatalog.Get(room.TemplateId)?.Type == RoomType.Treasure, // vale para treasure_b
                     Model = model,
                 });
             }

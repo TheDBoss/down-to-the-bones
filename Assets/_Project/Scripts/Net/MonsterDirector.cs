@@ -212,6 +212,9 @@ namespace Game.Net
         public static NavMeshDataInstance Bake(GameObject root, float agentRadius, string logTag)
         {
             var timer = Stopwatch.StartNew();
+            // O andar acabou de ser montado neste quadro: sem isto a física ainda tem as posições velhas
+            // dos colisores e o NavMesh sai com portas fechadas (bots presos no teste de 15 min).
+            Physics.SyncTransforms();
             var sources = new List<NavMeshBuildSource>();
             var bounds = new Bounds(root.transform.position, Vector3.zero);
             foreach (Collider c in root.GetComponentsInChildren<Collider>()) bounds.Encapsulate(c.bounds);

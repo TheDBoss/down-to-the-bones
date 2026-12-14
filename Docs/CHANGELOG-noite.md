@@ -34,3 +34,16 @@ Não deu para separar um commit por item: os arquivos se cruzam e o limite de us
 - **Servidor dedicado:** `Game.Editor.ServerBuild.BuildAll`, ver `Docs/servidor-dedicado.md` (faltam módulos do Hub para Linux/servidor real).
 - **Salas novas + eventos do andar:** ver `Docs/ideias-noturnas.md` (aprovar/rejeitar).
 - **Incompleto:** 2ª rodada do teste de 15 min não analisada; nada disso foi testado por um humano ainda.
+
+## (este commit) — regressão dos bots no teste de 15 min
+- **O quê:**
+  - Barril da `combat_b` que tampava a porta sul movido para o meio da sala.
+  - Baú da `trap_c` puxado para dentro.
+  - Baú da `treasure_b` passa a contar como Tesouro.
+  - Bot vai ao ponto andável mais perto do baú.
+  - `Physics.SyncTransforms` antes de montar o NavMesh.
+  - Bot remonta o NavMesh se o caminho ficar incompleto.
+  - Nova ferramenta `NavProbe`.
+- **Por quê:** na rodada 2, ninguém extraía e as partidas acabavam por tempo.
+- **Testar:** `powershell -File Tools\headless-test.ps1 -Seconds 905 -Extra "-matchlimit 300"` e depois `Tools\long-test-report.ps1`. Resultado: 9/9 partidas com extração, 0 exceções, sem dessincronização.
+- **Incompleto:** nada conhecido.

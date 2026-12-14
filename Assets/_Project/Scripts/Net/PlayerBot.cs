@@ -28,6 +28,8 @@ namespace Game.Net
 
         private readonly NavMeshPath _path = new();
         private readonly List<Vector3> _corners = new();
+        private float _partialSince = -1f;
+        private float _nextPathLog;
         private int _corner;
         private Vector3 _pathGoal = new(float.MaxValue, 0f, 0f);
         private float _repathAt;
@@ -134,8 +136,11 @@ namespace Game.Net
             {
                 SetGoal(RunFloor.Chests[chest].Treasure ? "bau do tesouro" : "bau comum");
                 Vector3 c = RunFloor.Chests[chest].Position;
-                Vector3 side = RunFloor.Flat(pos - c);
-                Vector3 stand = RunFloor.Flat(c) + (side.sqrMagnitude > 0.01f ? side.normalized : Vector3.back) * 1.6f;
+                // Ponto do NavMesh mais perto do baú. O antigo "1,6 m na direção do bot" caía dentro da parede
+                // quando o baú fica encostado nela (bots presos no teste de 15 min).
+                Vector3 stand = NavMesh.SamplePosition(c, out NavMeshHit standHit, 3f, NavMesh.AllAreas)
+                    ? standHit.position
+                    : RunFloor.Flat(c) + Vector3.back * 1.6f;
                 if (Near(InteractKind.Chest, pos)) Interact(ref input);
                 else GoTo(stand, pos, ref input, 0.3f);
                 return input;
@@ -330,10 +335,27 @@ namespace Game.Net
                 _repathAt = Time.time + 1f;
                 _corners.Clear();
                 _corner = 0;
-                if (NavMesh.CalculatePath(Sample(pos), Sample(goal), NavMesh.AllAreas, _path) && _path.corners.Length > 0)
+                bool found = NavMesh.CalculatePath(Sample(pos), Sample(goal), NavMesh.AllAreas, _path);
+                if (found && _path.corners.Length > 0)
                 {
                     _corners.AddRange(_path.corners);
                     _corner = 1;
+                }
+                if (!found || _path.status != NavMeshPathStatus.PathComplete)
+                {
+                    // Caminho incompleto por muito tempo: o NavMesh pode ter sido montado cedo demais; monta de novo.
+                    if (_partialSince < 0f) _partialSince = Time.time;
+                    else if (Time.time - _partialSince > 5f)
+                    {
+                        _navRoot = null;
+                        _partialSince = -1f;
+                    }
+                }
+                else _partialSince = -1f;
+                if ((!found || _path.status != NavMeshPathStatus.PathComplete) && Time.time >= _nextPathLog)
+                {
+                    _nextPathLog = Time.time + 5f;
+                    Debug.Log($"[Bot] dono={_motor.OwnerId} sem caminho completo ({(found ? _path.status.ToString() : "nenhum")}) de {pos.x:F1},{pos.z:F1} para {goal.x:F1},{goal.z:F1} objetivo={_goal}");
                 }
             }
 

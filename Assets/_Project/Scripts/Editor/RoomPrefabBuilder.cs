@@ -136,7 +136,7 @@ namespace Game.Editor
                 Obstacle(c, "pillar", p, new Vector3(1.5f, WallHeight, 1.5f));
             Obstacle(c, "box_large", new Vector3(6f, 0f, 8.5f), new Vector3(1.5f, 1.5f, 1.5f));
             Obstacle(c, "box_large", new Vector3(14f, 0f, 3.5f), new Vector3(1.5f, 1.5f, 1.5f));
-            Obstacle(c, "barrel_large", new Vector3(10f, 0f, 2f), new Vector3(1.6f, 2f, 1.6f));
+            Obstacle(c, "barrel_large", new Vector3(10f, 0f, 6f), new Vector3(1.6f, 2f, 1.6f)); // antes em (10, 2): tampava a porta sul
             foreach (Vector3 p in new[] { new Vector3(2.5f, 0.1f, 2.5f), new Vector3(17.5f, 0.1f, 2.5f), new Vector3(2.5f, 0.1f, 9.5f), new Vector3(17.5f, 0.1f, 9.5f) })
                 Marker(c, MarkerKind.MonsterSpawn, p);
         }
@@ -156,6 +156,9 @@ namespace Game.Editor
                 for (int y = 0; y < t.Height; y++)
                     if (IsSpikeCell(t, x, y)) SpikeTrap(c, CellLocal(x, y));
             Vector3 chest = CellLocal(chestCell.x, chestCell.y);
+            // trap_c: baú no canto, puxado para o meio da sala (encostado nas duas paredes, o ponto andável mais perto
+            // ficava do lado de fora da parede e às vezes não tinha caminho).
+            if (t.Id == "trap_c") chest += new Vector3(-0.8f, 0f, -0.8f);
             Obstacle(c, "chest", chest, new Vector3(1.7f, 1.3f, 1.45f), chestYaw);
             Marker(c, MarkerKind.Chest, chest);
         }
