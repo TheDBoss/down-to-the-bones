@@ -9,6 +9,7 @@ namespace Game.Net
     /// Inicia servidor ou cliente pela linha de comando:
     ///   -server [-port 7770]                 servidor dedicado
     ///   -client [-address 127.0.0.1] [-port 7770]
+    ///   -autoquit                            (teste) servidor fecha após 30 s sem clientes
     ///   -lag 150                             (teste) latência simulada de ida e volta, em ms
     /// Sem argumentos (ex.: no editor), não faz nada e o NetworkHudCanvas do FishNet cuida dos botões.
     /// </summary>
@@ -16,6 +17,11 @@ namespace Game.Net
     {
         [SerializeField] private string _defaultAddress = "127.0.0.1";
         [SerializeField] private ushort _defaultPort = 7770;
+
+        private const float AutoQuitSeconds = 30f;
+        private const float ClientTimeoutSeconds = 10f;
+        private bool _autoQuit;
+        private float _lastTimeWithClients;
 
         private void Start()
         {
@@ -36,8 +42,12 @@ namespace Game.Net
             if (HasArg(args, "-server") && !nm.ServerManager.Started)
             {
                 Application.targetFrameRate = 60;
+                _autoQuit = HasArg(args, "-autoquit");
+                // No teste local, um cliente fechado à força (sem avisar) cai em 10 s, e não no padrão do transporte.
+                if (_autoQuit) nm.TransportManager.Transport.SetTimeout(ClientTimeoutSeconds, true);
                 nm.ServerManager.StartConnection(port);
                 Debug.Log($"[Bootstrap] Servidor na porta {port}");
+                _lastTimeWithClients = Time.unscaledTime;
             }
 
             if (HasArg(args, "-client"))
@@ -45,6 +55,27 @@ namespace Game.Net
                 nm.ClientManager.StartConnection(address, port);
                 Debug.Log($"[Bootstrap] Cliente conectando em {address}:{port}");
             }
+        }
+
+        /// <summary>
+        /// Com -autoquit (usado pelo run-local.bat), o servidor de teste fecha sozinho depois de
+        /// ficar 30 s sem nenhum cliente, para não ficar escondido segurando a porta.
+        /// Um servidor dedicado de verdade não recebe essa flag.
+        /// </summary>
+        private void Update()
+        {
+            if (!_autoQuit) return;
+            NetworkManager nm = InstanceFinder.NetworkManager;
+            if (nm != null && nm.ServerManager.Started && nm.ServerManager.Clients.Count > 0)
+            {
+                _lastTimeWithClients = Time.unscaledTime;
+                return;
+            }
+            if (Time.unscaledTime - _lastTimeWithClients < AutoQuitSeconds) return;
+
+            Debug.Log($"[Bootstrap] Sem clientes há {AutoQuitSeconds:F0} s; encerrando o servidor de teste.");
+            _autoQuit = false;
+            Application.Quit();
         }
 
         /// <summary>

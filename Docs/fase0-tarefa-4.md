@@ -30,6 +30,12 @@ Gere o build (menu **Down to the Bones > Build Windows**) e rode:
 
 O `-lag` vale só para quem recebe o argumento; o script passa para o servidor e os 2 clientes, e cada lado atrasa metade. No build normal ele fica desligado.
 
+O servidor de teste não tem janela. Por isso:
+
+- O `run-local.bat` fecha, antes de abrir, qualquer `DownToTheBones.exe` que tenha ficado de um teste anterior.
+- O servidor recebe `-autoquit`: fecha sozinho 30 s depois que o último cliente sai. Um cliente fechado à força cai em 10 s. Servidor dedicado de verdade não usa essa flag.
+- `Tools\stop-local.bat` fecha tudo na hora.
+
 Teste automático sem teclado: `-botmove` faz o cliente andar em quadrado por 20 s e parar, e `-logpos` escreve `[Pos]` no log a cada segundo. Com servidor + 2 clientes em `-lag 150 -botmove`, as posições finais nos 3 logs ficaram iguais.
 
 ## Pronto quando
