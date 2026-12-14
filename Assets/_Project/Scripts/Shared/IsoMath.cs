@@ -6,7 +6,7 @@ namespace Game.Shared
     public static class IsoMath
     {
         /// <summary>Giro da câmera em Y. Mantém W apontando para "cima" na tela.</summary>
-        public const float CameraYaw = 45f;
+        public const float CameraYaw = 0f; // escolhido no painel F1 (câmera olhando para o norte)
 
         /// <summary>Giro atual da câmera do cliente (o painel F1 pode mudar). Só o cliente usa.</summary>
         public static float ViewYaw = CameraYaw;

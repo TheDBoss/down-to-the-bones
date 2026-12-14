@@ -6,8 +6,8 @@ Esta etapa entrou antes da tarefa 9. A masmorra ficou escura, a câmera virou pe
 
 ## Câmera
 
-- A câmera agora é em perspectiva, de cima e inclinada. Ela começa com 55° de inclinação, 45° de giro, 38° de campo de visão e 16 m de distância. A essa distância, a tela mostra mais ou menos metade da área da câmera antiga.
-- A rodinha do mouse aproxima e afasta, entre 9 m e 24 m.
+- A câmera agora é em perspectiva, de cima e inclinada. Os valores padrão foram escolhidos pelo Luiz no painel F1 em 14/12/2026: 48,75° de inclinação, giro 0° (a câmera fica ao sul e olha para o norte), 33,5° de campo de visão, 24 m de distância e suavização de 0,12 s. Antes eram 55°, 45°, 38° e 16 m.
+- A rodinha do mouse aproxima e afasta, entre 16,75 m e 24 m.
 - O WASD segue a tela mesmo se o giro mudar. O cliente converte o WASD em direção no mundo com o giro atual e envia essa direção ao servidor. O servidor só confere o tamanho, então a regra de movimento é a mesma para qualquer câmera.
 - A mira com o mouse continua igual: um raio da câmera até o plano dos pés, o que funciona em perspectiva.
 - Os valores padrão ficam em `Assets/_Project/Data/CameraSettings.asset`.
@@ -26,7 +26,7 @@ O botão **Salvar como padrão** grava os valores neste arquivo:
 %USERPROFILE%\AppData\LocalLow\DefaultCompany\Down to the bones\clima-camera.json
 ```
 
-O caminho completo aparece no painel. O arquivo é carregado por cima do asset cada vez que o jogo abre, então o que você salvar vira o padrão nesse computador. No editor, o botão também grava no `CameraSettings.asset`. Com os valores do arquivo eu deixo a escolha fixa no projeto.
+O caminho completo aparece no painel. O arquivo é carregado por cima do asset cada vez que o jogo abre, então o que você salvar vira o padrão nesse computador, inclusive as luzes. Um build limpo, sem esse arquivo, já abre com a câmera escolhida e com as luzes padrão do projeto. As luzes padrão não mudaram, porque a escolha delas ainda está em aberto: tocha com intensidade 3,2 e alcance 10 m, e ambiente 0,05. No JSON salvo no PC do Luiz, a tocha tem 2,9 de intensidade e 4,25 m de alcance, e o ambiente está em 0,18. Para voltar às luzes do projeto, apague o JSON. No editor, o botão também grava no `CameraSettings.asset`. Com os valores do arquivo eu deixo a escolha fixa no projeto.
 
 ## Clima escuro
 
@@ -43,7 +43,7 @@ O caminho completo aparece no painel. O arquivo é carregado por cima do asset c
 
 ## Paredes
 
-Com a câmera mais alta (55° em vez de 30°), as paredes baixas dos lados sul e oeste não tampam o personagem, como mostra a captura. Elas continuam baixas porque a câmera fica a sudoeste. Se você girar muito a câmera no F1 (por exemplo 180°), as paredes altas passam para o lado da câmera e podem tampar a visão. Aí eu troco as paredes baixas fixas por paredes que ficam transparentes.
+Com a câmera mais alta (55° em vez de 30°), as paredes baixas dos lados sul e oeste não tampam o personagem, como mostra a captura. Com o giro 0°, a câmera fica ao sul. As paredes do sul ficam de frente para ela e são baixas. As do oeste ficam de lado e também são baixas. Se a câmera girar para o norte ou para o leste no F1, as paredes altas passam para o lado da câmera e podem tampar a visão. Aí eu troco as paredes baixas fixas por paredes que ficam transparentes.
 
 ## Testar
 

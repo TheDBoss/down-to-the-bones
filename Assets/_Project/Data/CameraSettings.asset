@@ -12,12 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b7cd420348132f64288d81c29dfdc73e, type: 3}
   m_Name: CameraSettings
   m_EditorClassIdentifier: Game.Client::Game.Client.CameraSettings
-  Pitch: 55
-  Yaw: 45
-  Distance: 16
-  DistanceMin: 9
+  Pitch: 48.75
+  Yaw: 0
+  Distance: 24
+  DistanceMin: 16.75
   DistanceMax: 24
-  FieldOfView: 38
+  FieldOfView: 33.5
   SmoothTime: 0.12
   ZoomStep: 1.5
   TorchIntensity: 3.2

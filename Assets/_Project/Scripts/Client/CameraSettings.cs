@@ -12,13 +12,13 @@ namespace Game.Client
     public class CameraSettings : ScriptableObject
     {
         [Header("Câmera (perspectiva)")]
-        [Range(20f, 89f)] public float Pitch = 55f;
-        [Range(0f, 360f)] public float Yaw = 45f;
+        [Range(20f, 89f)] public float Pitch = 48.75f;
+        [Range(0f, 360f)] public float Yaw = 0f;
         [Tooltip("Distância inicial da câmera até o personagem, em metros.")]
-        public float Distance = 16f;
-        public float DistanceMin = 9f;
+        public float Distance = 24f;
+        public float DistanceMin = 16.75f;
         public float DistanceMax = 24f;
-        [Range(15f, 75f)] public float FieldOfView = 38f;
+        [Range(15f, 75f)] public float FieldOfView = 33.5f;
         [Tooltip("Tempo de suavização do seguimento, em segundos.")]
         public float SmoothTime = 0.12f;
         [Tooltip("Metros por clique da rodinha.")]
