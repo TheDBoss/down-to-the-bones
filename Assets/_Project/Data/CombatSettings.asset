@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91b3b618aa18c884d822110017baea4f, type: 3}
+  m_Name: CombatSettings
+  m_EditorClassIdentifier: Game.Shared::Game.Shared.CombatSettings
+  MaxHealth: 100
+  RespawnSeconds: 3
+  SwordDamage: 18
+  SwordRange: 2
+  SwordArcDegrees: 100
+  SwingIntervalSeconds: 0.45
+  ComboResetSeconds: 0.8
+  ComboLength: 3
+  BlockReduction: 0.7
+  BlockFrontalAngle: 60
+  BlockSpeedMultiplier: 0.5

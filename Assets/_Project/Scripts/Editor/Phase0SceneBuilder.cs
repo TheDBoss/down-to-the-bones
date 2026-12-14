@@ -4,6 +4,7 @@ using FishNet.Component.Transforming.Beta;
 using FishNet.Object;
 using Game.Client;
 using Game.Net;
+using Game.Shared;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,6 +24,35 @@ namespace Game.Editor
         private const string HudPrefabPath = "Assets/FishNet/Demos/Prefabs/NetworkHudCanvas.prefab";
         private const string PlayerModelPath =
             "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx";
+
+        private const string CombatSettingsPath = "Assets/_Project/Data/CombatSettings.asset";
+        private const string SwingMaterialPath = "Assets/_Project/Art/Materials/SwingArc.mat";
+        private const string ShieldMaterialPath = "Assets/_Project/Art/Materials/ShieldIndicator.mat";
+
+        private static CombatSettings LoadOrCreateCombatSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<CombatSettings>(CombatSettingsPath);
+            if (settings != null) return settings; // mantém números ajustados à mão
+            EnsureFolder(Path.GetDirectoryName(CombatSettingsPath));
+            settings = ScriptableObject.CreateInstance<CombatSettings>();
+            AssetDatabase.CreateAsset(settings, CombatSettingsPath);
+            return settings;
+        }
+
+        /// <summary>Material translúcido simples (Sprites/Default funciona no URP e entra no build por ser asset).</summary>
+        private static Material LoadOrCreateMaterial(string path, Color color)
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                EnsureFolder(Path.GetDirectoryName(path));
+                material = new Material(Shader.Find("Sprites/Default"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.color = color;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
 
         [MenuItem("Down to the Bones/Fase 0/Montar cena de teste")]
         public static void BuildAll()
@@ -74,6 +104,28 @@ namespace Game.Editor
             SetProperty(netObject, "_enablePrediction", p => p.boolValue = true);
             SetProperty(netObject, "_predictionType", p => p.enumValueIndex = 0); // Other (CharacterController)
             SetProperty(netObject, "_enableStateForwarding", p => p.boolValue = true);
+
+            // Combate (tarefa 6): números no asset de dados, vida no servidor e feedback visual provisório.
+            var motor = root.GetComponent<PlayerMotor>();
+            SetProperty(motor, "_combat", p => p.objectReferenceValue = LoadOrCreateCombatSettings());
+            var health = root.AddComponent<PlayerHealth>();
+
+            GameObject shield = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(shield.GetComponent<Collider>());
+            shield.name = "ShieldIndicator";
+            shield.transform.SetParent(visual.transform, false);
+            shield.transform.localPosition = new Vector3(0f, 1.1f, 0.55f);
+            shield.transform.localScale = new Vector3(0.9f, 1.1f, 0.08f);
+            shield.GetComponent<MeshRenderer>().sharedMaterial =
+                LoadOrCreateMaterial(ShieldMaterialPath, new Color(0.3f, 0.6f, 1f, 0.55f));
+
+            var feedback = root.AddComponent<PlayerFeedback>();
+            SetProperty(feedback, "_motor", p => p.objectReferenceValue = motor);
+            SetProperty(feedback, "_health", p => p.objectReferenceValue = health);
+            SetProperty(feedback, "_visual", p => p.objectReferenceValue = visual.transform);
+            SetProperty(feedback, "_shieldIndicator", p => p.objectReferenceValue = shield);
+            SetProperty(feedback, "_swingMaterial", p => p.objectReferenceValue =
+                LoadOrCreateMaterial(SwingMaterialPath, new Color(1f, 0.85f, 0.3f, 0.45f)));
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
             Object.DestroyImmediate(root);
