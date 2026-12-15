@@ -13,6 +13,7 @@
 | Asset | Origem | Licença | Criado em |
 | --- | --- | --- | --- |
 | SM_Chest_Loot (baú de loot, 300 triângulos) | Modelo próprio, gerado por script (Tools/Blender/chest_loot.py, skill blender-lpm-skill) | Do projeto, sem licença de terceiro | 2026-12-14 |
+| SM_Chest_Dark (baú dark fantasy, 500 triângulos) | Concept FLUX.1 schnell, 3D TripoSG e textura Hunyuan3D 2.1 Paint, reduzido com Tools/Blender/bake_lowpoly.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 
 ## Ferramentas de IA (geração local, no PC do Luiz)
 

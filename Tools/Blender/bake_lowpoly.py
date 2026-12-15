@@ -46,6 +46,11 @@ bpy.ops.object.modifier_apply(modifier="remesh")
 tris = sum(len(p.vertices) - 2 for p in low.data.polygons)
 d = low.modifiers.new("dec", "DECIMATE"); d.ratio = min(1.0, target / max(tris, 1))
 bpy.ops.object.modifier_apply(modifier="dec")
+while low.data.uv_layers:  # o remesh pode manter as UVs antigas; o Unity leria a errada
+    low.data.uv_layers.remove(low.data.uv_layers[0])
+low.data.uv_layers.new(name="UVMap")
+for a in [a.name for a in low.data.color_attributes]:
+    low.data.color_attributes.remove(low.data.color_attributes[a])
 bpy.ops.object.select_all(action="DESELECT"); low.select_set(True)
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.mesh.quads_convert_to_tris()
@@ -88,5 +93,11 @@ img.filepath_raw = png; img.file_format = "PNG"; img.save()
 bpy.data.objects.remove(high, do_unlink=True)
 low.name = os.path.splitext(os.path.basename(dst))[0]
 bpy.ops.object.select_all(action="SELECT")
-bpy.ops.export_scene.gltf(filepath=dst, use_selection=True, export_format="GLB")
+if dst.lower().endswith(".fbx"):  # para o Unity: mesmos eixos do resto do projeto
+    bpy.ops.export_scene.fbx(filepath=dst, use_selection=True, apply_scale_options="FBX_SCALE_ALL",
+                             axis_forward="-Z", axis_up="Y", bake_space_transform=True, use_mesh_modifiers=True, use_tspace=True,
+                             mesh_smooth_type="FACE", object_types={"MESH"}, bake_anim=False,
+                             path_mode="STRIP", embed_textures=False)
+else:
+    bpy.ops.export_scene.gltf(filepath=dst, use_selection=True, export_format="GLB")
 print("TRIS", sum(len(p.vertices) - 2 for p in low.data.polygons), "->", dst)

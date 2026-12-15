@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Game.Client;
@@ -80,6 +80,58 @@ namespace Game.Editor
             Render(cam, Path.Combine(dir, $"andar-seed{seed}-iso.png"));
 
             Debug.Log($"[Captura] seed={seed} hash={layout.Hash():X8} salas={DungeonRuntime.Describe(layout)} -> {dir}");
+        }
+
+        /// <summary>
+        /// Captura de um baú no escuro, na câmera do jogo, com o jogador ao lado e a tocha dele.
+        /// Linha de comando: -executeMethod Game.Editor.DungeonPreview.CaptureChest [-seed N]
+        /// </summary>
+        [MenuItem("Down to the Bones/Fase 0/Capturar baú (Docs/img)")]
+        public static void CaptureChest()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-seed");
+            int seed = i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int s) ? s : 42;
+
+            var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var sun = new GameObject("Sol").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            MoodBuilder.ApplyLighting(sun);
+            MoodBuilder.CreateVolume();
+
+            DungeonLayout layout = DungeonGenerator.Generate(seed);
+            GameObject root = DungeonAssembler.Build(layout, library);
+            var chests = DungeonAssembler.Markers(root, MarkerKind.Chest);
+            Vector3 chest = chests[0].transform.position;
+            chest.y = 0f;
+            Vector3 player = chest + new Vector3(-1.8f, 0f, -2.2f);
+            var heroModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx");
+            var hero = (GameObject)PrefabUtility.InstantiatePrefab(heroModel);
+            hero.transform.SetPositionAndRotation(player, Quaternion.LookRotation(chest - player));
+            var torch = new GameObject("Tocha").AddComponent<Light>();
+            torch.transform.SetParent(hero.transform, false);
+            torch.transform.localPosition = PlayerTorch.LocalOffset;
+            PlayerTorch.Configure(torch, settings, true);
+
+            var camGo = new GameObject("Camera");
+            var cam = camGo.AddComponent<Camera>();
+            MoodBuilder.SetupCamera(cam);
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 200f;
+            Quaternion rot = Quaternion.Euler(settings.Pitch, settings.Yaw, 0f);
+            Vector3 focus = (chest + player) / 2f;
+            camGo.transform.SetPositionAndRotation(focus + Vector3.up - rot * Vector3.forward * settings.Distance * 0.6f, rot);
+
+            string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img"));
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "bau.png");
+            Render(cam, path);
+            Render(cam, path); // a segunda passada garante as texturas novas já enviadas à GPU
+            Debug.Log($"[Captura] baú seed={seed} -> {path}");
         }
 
         /// <summary>

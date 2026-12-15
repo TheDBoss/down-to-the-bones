@@ -20,6 +20,10 @@ namespace Game.Editor
         private const float WallHeight = 4f;
         private const float LowWallScale = 0.3f;
         private const float DoorOpening = 2f;
+        // Baú próprio (concept FLUX -> TripoSG + Hunyuan Paint -> Tools/Blender/bake_lowpoly.py). Substitui o "chest" do KayKit.
+        private const string OwnChestFbx = "Assets/_Project/Art/Models/Chest/SM_Chest_Dark.fbx";
+        private const string OwnChestAlbedo = "Assets/_Project/Art/Models/Chest/SM_Chest_Dark_albedo.png";
+        private const string OwnChestMat = "Assets/_Project/Art/Models/Chest/M_Chest_Dark.mat";
 
         [MenuItem("Down to the Bones/Fase 0/Gerar salas")]
         public static RoomLibrary BuildAll()
@@ -396,11 +400,19 @@ namespace Game.Editor
 
         private static GameObject Piece(string name, Transform parent, Vector3 localPos, float yaw, Vector3 scale)
         {
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(KayKitProbe.DungeonFbx + name + ".fbx");
+            bool ownChest = name.StartsWith("chest");
+            GameObject model = ownChest ? AssetDatabase.LoadAssetAtPath<GameObject>(OwnChestFbx) : null;
+            if (model == null)
+            {
+                ownChest = false;
+                model = AssetDatabase.LoadAssetAtPath<GameObject>(KayKitProbe.DungeonFbx + name + ".fbx");
+            }
             GameObject go;
             if (model != null)
             {
                 go = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
+                if (ownChest)
+                    foreach (Renderer r in go.GetComponentsInChildren<Renderer>()) r.sharedMaterials = new[] { OwnChestMaterial() };
             }
             else
             {
@@ -472,6 +484,20 @@ namespace Game.Editor
                 AssetDatabase.CreateAsset(material, path);
             }
             material.color = color;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material OwnChestMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(OwnChestMat);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, OwnChestMat);
+            }
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(OwnChestAlbedo));
+            material.SetFloat("_Smoothness", 0.15f);
             EditorUtility.SetDirty(material);
             return material;
         }
