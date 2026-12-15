@@ -41,6 +41,10 @@ STYLES = {
     "G": "melancholic dark fantasy of a fallen kingdom, painterly realism, ornate but decayed medieval craftsmanship, "
          "faded gold, weathered stone grey and deep shadow, solemn epic mood, worn and ancient, "
          "mature, not cartoon, not chibi",
+    # H: mistura aprovada pelo Luiz (2026-12-15): formas e materiais da G com o traço e o vermelho da E
+    "H": "dark fantasy game art, painterly realism with bold black ink linework and crosshatched shadows, "
+         "ornate but decayed medieval craftsmanship, desaturated cold stone grey and faded gold palette "
+         "with dried blood red accents, harsh contrast, grim mature mood, not cartoon, not chibi",
 }
 STYLE = STYLES["A"] + ", " + ASSET
 # Luz neutra e sem sombra: a imagem vira malha e textura 3D, e a textura não pode ter luz embutida.
