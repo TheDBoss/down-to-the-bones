@@ -21,20 +21,32 @@ namespace Game.Editor
         public const string BrutePrefab = "Assets/_Project/Prefabs/Monsters/Boss_FalseHydra_Brute_Visual.prefab";
         private const string BruteController = "Assets/_Project/Art/Animation/FalseHydra_Brute.controller";
 
+        public const string SeerFbx = Folder + "SK_FalseHydra_Seer.fbx";
+        public const string SeerPrefab = "Assets/_Project/Prefabs/Monsters/Boss_FalseHydra_Seer_Visual.prefab";
+        private const string SeerController = "Assets/_Project/Art/Animation/FalseHydra_Seer.controller";
+
         [MenuItem("Down to the Bones/Chefes/Montar Falsas Hidras")]
         public static void BuildAll()
         {
             BuildBrute();
+            BuildSeer();
         }
 
-        public static GameObject BuildBrute()
-        {
-            SetupImporter(BruteFbx, "Idle");
-            Material mat = BuildMaterial(Folder + "SK_FalseHydra_Brute", 0.3f);
-            RuntimeAnimatorController ctrl = BuildController(BruteFbx, BruteController, "Idle", "Death");
+        public static GameObject BuildBrute() =>
+            BuildBoss(BruteFbx, BrutePrefab, BruteController, "Boss_FalseHydra_Brute_Visual", 0.3f);
 
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(BruteFbx);
-            var root = new GameObject("Boss_FalseHydra_Brute_Visual");
+        /// <summary>Vidente: Chant e Channel ficam em laço até outro gatilho (ou o gatilho Idle).</summary>
+        public static GameObject BuildSeer() =>
+            BuildBoss(SeerFbx, SeerPrefab, SeerController, "Boss_FalseHydra_Seer_Visual", 0.3f, "Chant", "Channel");
+
+        private static GameObject BuildBoss(string fbx, string prefabPath, string controllerPath, string name, float smoothness, params string[] loops)
+        {
+            SetupImporter(fbx, new[] { "Idle" }.Concat(loops).ToArray());
+            Material mat = BuildMaterial(fbx.Substring(0, fbx.Length - 4), smoothness);
+            RuntimeAnimatorController ctrl = BuildController(fbx, controllerPath, "Idle", "Death", loops);
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var root = new GameObject(name);
             var visual = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
             visual.name = "Visual";
             foreach (Renderer r in visual.GetComponentsInChildren<Renderer>()) r.sharedMaterials = new[] { mat };
@@ -42,10 +54,10 @@ namespace Game.Editor
             animator.runtimeAnimatorController = ctrl;
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
-            Directory.CreateDirectory(Path.GetDirectoryName(BrutePrefab));
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, BrutePrefab);
+            Directory.CreateDirectory(Path.GetDirectoryName(prefabPath));
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             Object.DestroyImmediate(root);
-            Debug.Log($"[Chefes] Bruta pronta: {AnimationClips(BruteFbx).Length} clipes -> {BrutePrefab}");
+            Debug.Log($"[Chefes] {name}: {AnimationClips(fbx).Length} clipes -> {prefabPath}");
             return prefab;
         }
 
@@ -108,7 +120,7 @@ namespace Game.Editor
         }
 
         /// <summary>Estado padrão em laço; cada outro clipe é um gatilho com o mesmo nome e volta ao padrão (menos o final).</summary>
-        private static RuntimeAnimatorController BuildController(string fbx, string path, string idle, string final)
+        private static RuntimeAnimatorController BuildController(string fbx, string path, string idle, string final, params string[] loops)
         {
             AssetDatabase.DeleteAsset(path);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -118,6 +130,15 @@ namespace Game.Editor
             AnimatorState idleState = sm.AddState(idle);
             idleState.motion = clips.FirstOrDefault(c => c.name == idle);
             sm.defaultState = idleState;
+            if (loops.Length > 0)
+            {
+                // laços (canto, canalizar) só saem por outro gatilho; o gatilho Idle volta ao repouso
+                ctrl.AddParameter(idle, AnimatorControllerParameterType.Trigger);
+                AnimatorStateTransition toIdle = sm.AddAnyStateTransition(idleState);
+                toIdle.AddCondition(AnimatorConditionMode.If, 0f, idle);
+                toIdle.duration = 0.15f;
+                toIdle.canTransitionToSelf = false;
+            }
             foreach (AnimationClip clip in clips.Where(c => c.name != idle))
             {
                 ctrl.AddParameter(clip.name, AnimatorControllerParameterType.Trigger);
@@ -127,7 +148,7 @@ namespace Game.Editor
                 enter.AddCondition(AnimatorConditionMode.If, 0f, clip.name);
                 enter.duration = 0.08f;
                 enter.canTransitionToSelf = false;
-                if (clip.name == final) continue;
+                if (clip.name == final || loops.Contains(clip.name)) continue;
                 AnimatorStateTransition back = s.AddTransition(idleState);
                 back.hasExitTime = true;
                 back.exitTime = 0.95f;
@@ -140,9 +161,18 @@ namespace Game.Editor
         // ------------------------------------------------------------------ captura
 
         [MenuItem("Down to the Bones/Chefes/Capturar Bruta (Docs/img)")]
-        public static void CaptureBrute()
+        public static void CaptureBrute() =>
+            Capture(BuildBrute(), BruteFbx, "hidra_bruta_poses.png", 1f,
+                ("Idle", 1), ("Bite", 13), ("Jump_Slam", 22), ("Jump_Slam", 31), ("Strike_neck_R3", 11), ("Death", 40));
+
+        [MenuItem("Down to the Bones/Chefes/Capturar Vidente (Docs/img)")]
+        public static void CaptureSeer() =>
+            Capture(BuildSeer(), SeerFbx, "hidra_vidente_poses.png", 1.25f,
+                ("Idle", 1), ("Cast", 12), ("Cast", 18), ("Chant", 15), ("Channel", 20), ("Death", 32));
+
+        /// <summary>Seis instâncias em grade 3x2, cada uma numa pose (quadro do Blender, 30 fps, a partir de 1).</summary>
+        private static void Capture(GameObject prefab, string fbx, string file, float spread, params (string clip, int frame)[] poses)
         {
-            GameObject prefab = BuildBrute();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var sun = new GameObject("Sol").AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -155,16 +185,14 @@ namespace Game.Editor
             floor.GetComponent<MeshRenderer>().sharedMaterial = floorMat;
             Vector3 origin = Vector3.zero;
 
-            // quadros do Blender (30 fps), contados a partir de 1
-            (string clip, int frame)[] poses = { ("Idle", 1), ("Bite", 13), ("Jump_Slam", 22), ("Jump_Slam", 31), ("Strike_neck_R3", 11), ("Death", 40) };
-            AnimationClip[] clips = AnimationClips(BruteFbx);
+            AnimationClip[] clips = AnimationClips(fbx);
             Debug.Log("[Chefes] clipes: " + string.Join(", ", clips.Select(c => $"{c.name} {c.length * 30f + 1f:0}q")));
             if (!AnimationMode.InAnimationMode()) AnimationMode.StartAnimationMode();
             var todo = new System.Collections.Generic.List<(GameObject go, AnimationClip clip, float t)>();
             for (int k = 0; k < poses.Length; k++)
             {
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                go.transform.SetPositionAndRotation(origin + new Vector3((k % 3) * 4.2f, 0f, (k / 3) * -4.5f + 4.5f), Quaternion.Euler(0f, 180f, 0f));
+                go.transform.SetPositionAndRotation(origin + new Vector3((k % 3) * 4.2f * spread, 0f, ((k / 3) * -4.5f + 4.5f) * spread), Quaternion.Euler(0f, 180f, 0f));
                 Animator animator = go.GetComponentInChildren<Animator>();
                 AnimationClip clip = clips.FirstOrDefault(c => c.name == poses[k].clip);
                 if (clip == null)
@@ -178,7 +206,7 @@ namespace Game.Editor
             AnimationMode.BeginSampling();
             foreach (var s in todo) AnimationMode.SampleAnimationClip(s.go, s.clip, s.t);
             AnimationMode.EndSampling();
-            foreach (Vector3 off in new[] { new Vector3(0f, 4f, 2f), new Vector3(8.4f, 4f, 2f), new Vector3(4.2f, 4f, -3f) })
+            foreach (Vector3 off in new[] { new Vector3(0f, 4f, 2f * spread), new Vector3(8.4f * spread, 4f, 2f * spread), new Vector3(4.2f * spread, 4f, -3f * spread) })
             {
                 var lg = new GameObject("Luz").AddComponent<Light>();
                 lg.type = LightType.Point; lg.range = 12f; lg.intensity = 5f; lg.color = PlayerTorch.TorchColor;
@@ -189,12 +217,12 @@ namespace Game.Editor
             var cam = camGo.AddComponent<Camera>();
             MoodBuilder.SetupCamera(cam);
             Quaternion rot = Quaternion.Euler(40f, 0f, 0f);
-            camGo.transform.SetPositionAndRotation(origin + new Vector3(4.2f, 1.2f, 2.2f) - rot * Vector3.forward * 17f, rot);
+            camGo.transform.SetPositionAndRotation(origin + new Vector3(4.2f * spread, 1.2f, 2.2f * spread) - rot * Vector3.forward * 17f * spread, rot);
             cam.fieldOfView = 40f;
-            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img", "hidra_bruta_poses.png"));
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img", file));
             DungeonPreview.Render(cam, path);
             if (AnimationMode.InAnimationMode()) AnimationMode.StopAnimationMode();
-            Debug.Log($"[Captura] bruta -> {path}");
+            Debug.Log($"[Captura] {file} -> {path}");
         }
     }
 }

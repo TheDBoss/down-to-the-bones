@@ -154,6 +154,7 @@ for _ in range(20):
         # galho curto saindo de outro galho = calombo da cabeça ou garra; não vira osso
         for p in path[:-1]:
             src[p] = True
+            owner[p] = owner[attach]  # o calombo pertence ao galho de onde sai
         continue
     path = path[::-1]
     parent = int(owner[attach]) if not is_body[attach] else -1
@@ -295,6 +296,46 @@ arm_data.bones["root"].use_deform = False
 import bind_mesh  # noqa: E402  (skill blender-character-rigging)
 res = bind_mesh.run(armature=rig.name, meshes=[mesh.name], method="auto", limit=4)
 print("BIND", res)
+if res["meshes"][mesh.name]["unweighted_verts"] > 0.02 * N:
+    # Calor falhou até no proxy: peso por distância até os ossos, mas só os ossos da região do vértice
+    # (a corrente do galho dele, ou o corpo), para um pescoço não puxar o vizinho. Depois suaviza pela malha.
+    for g in list(mesh.vertex_groups):
+        mesh.vertex_groups.remove(g)
+    segs = {b.name: (np.array(b.head_local), np.array(b.tail_local)) for b in arm_data.bones if b.use_deform}
+    body_names = [n for n in ("hips", "belly", "chest", "neck_main", "head", "jaw") if n in segs]
+
+    def seg_d(p, ab):
+        a, c = ab; d = c - a
+        t = np.clip(np.dot(p - a, d) / max(np.dot(d, d), 1e-9), 0, 1)
+        return float(np.linalg.norm(p - (a + d * t)))
+
+    W = np.zeros((N, len(segs))); names_all = list(segs)
+    col = {n: i for i, n in enumerate(names_all)}
+    for v in range(N):
+        r = region[v]
+        cands = list(body_names)
+        if r >= 0:
+            cands = chain_bones[r] + [eb_parent for eb_parent in [arm_data.bones[chain_bones[r][0]].parent.name] if eb_parent in segs]
+        ds = sorted((seg_d(V[v], segs[n]), n) for n in cands)[:3]
+        ws = [(1.0 / max(d, 1e-3) ** 4, n) for d, n in ds]
+        tot = sum(w for w, _ in ws)
+        for w, n in ws:
+            W[v, col[n]] = w / tot
+    for _ in range(4):  # suaviza nas junções
+        W2 = W.copy()
+        for v in range(N):
+            if adj[v]:
+                nb = [u for u, _w in adj[v]]
+                W2[v] = 0.5 * W[v] + 0.5 * W[nb].mean(0)
+        W = W2 / W2.sum(1, keepdims=True)
+    groups = {n: mesh.vertex_groups.new(name=n) for n in names_all}
+    for v in range(N):
+        top = np.argsort(W[v])[-4:]
+        tw = W[v, top]; tw = tw / tw.sum()
+        for i, w in zip(top, tw):
+            if w > 0.01:
+                groups[names_all[i]].add([v], float(w), "REPLACE")
+    print("WEIGHTS fallback: região + distância")
 if mouth is not None and "jaw" in mesh.vertex_groups:
     jaw_g = mesh.vertex_groups["jaw"]
     head_g = mesh.vertex_groups.get("head")

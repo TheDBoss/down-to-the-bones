@@ -17,7 +17,7 @@ for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         sc.render.engine = eng; break
     except TypeError:
         pass
-sc.render.resolution_x, sc.render.resolution_y = 480, 400
+sc.render.resolution_x, sc.render.resolution_y = 960, 720
 sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True
 bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
 bg.inputs[0].default_value = (0.05, 0.05, 0.06, 1); bg.inputs[1].default_value = 1.0
