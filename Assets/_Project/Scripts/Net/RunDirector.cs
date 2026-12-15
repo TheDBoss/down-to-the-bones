@@ -29,6 +29,15 @@ namespace Game.Net
         private System.Random _rng = new(1);
         private float _matchStart;
         private bool _keyDropped;
+        private bool _sigilDropped;
+        private Boss _brutePrefab, _seerPrefab;
+
+        /// <summary>Prefabs das Falsas Hidras (vêm do DungeonNetwork).</summary>
+        public void SetBossPrefabs(Boss brute, Boss seer)
+        {
+            _brutePrefab = brute;
+            _seerPrefab = seer;
+        }
         private float _restartAt = -1f;
         private float _nextEndCheck;
         private float _limitSeconds;
@@ -60,6 +69,7 @@ namespace Game.Net
         private void OnEnable()
         {
             Monster.ServerDied += OnMonsterDied;
+            Boss.ServerDied += OnBossDied;
             _time = InstanceFinder.TimeManager;
             if (_time != null) _time.OnTick += OnTick;
         }
@@ -67,6 +77,7 @@ namespace Game.Net
         private void OnDisable()
         {
             Monster.ServerDied -= OnMonsterDied;
+            Boss.ServerDied -= OnBossDied;
             if (_time != null) _time.OnTick -= OnTick;
             if (Instance == this) Instance = null;
         }
@@ -79,6 +90,7 @@ namespace Game.Net
             _rng = new System.Random(seed ^ 0x5bd1e995);
             _matchStart = Time.time;
             _keyDropped = false;
+            _sigilDropped = false;
             if (RunState.Instance == null && _statePrefab != null)
             {
                 RunState state = Instantiate(_statePrefab);
@@ -89,8 +101,22 @@ namespace Game.Net
             TelemetryLog.BeginMatch(match, seed);
             TelemetryLog.Write("match_start", "partida", match, "seed", seed, "evento", FloorEvents.For(seed).ToString(), "jogadores", PlayerRun.All.Count, "baus", RunFloor.Chests.Count,
                 "limite_s", _limitSeconds);
+            // Teste: -summon invoca as Falsas Hidras no altar 5 s depois do andar montado (sem precisar do Olho).
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-summon") >= 0) StartCoroutine(SummonForTest());
             Debug.Log($"[Partida] inicio partida={match} seed={seed} baus={RunFloor.Chests.Count} espinhos={RunFloor.Plates.Count} " +
                       $"porta={RunFloor.HasDoor} portal={RunFloor.HasPortal} limite={_limitSeconds:F0}s");
+        }
+
+        private IEnumerator SummonForTest()
+        {
+            yield return new WaitForSeconds(5f);
+            if (!RunFloor.HasAltar || RunFloor.AltarUsed || RunState.Instance == null) yield break;
+            Vector3 from = RunFloor.AltarPosition + Vector3.back * 4f;
+            foreach (PlayerRun run in PlayerRun.All)
+                if (run != null) { from = run.transform.position; break; }
+            RunState.Instance.ServerUseAltar();
+            Boss.ServerSummon(_brutePrefab, _seerPrefab, RunFloor.AltarPosition, from);
+            Debug.Log($"[Chefe] invocadas para teste no altar {RunFloor.AltarPosition}");
         }
 
         // ---------- Espinhos ----------
@@ -152,7 +178,24 @@ namespace Game.Net
                 Telemetry($"key_drop monstro={monster.LogName} pos={pos.x:F1},{pos.z:F1}");
                 TelemetryLog.Write("key_drop", "monstro", monster.LogName);
             }
+            // Provisório para teste: o primeiro esqueleto morto no andar leva o Olho da Hidra (invoca o chefe no altar).
+            if (!_sigilDropped)
+            {
+                _sigilDropped = true;
+                entries.Add(LootEntry.OfResource(ItemId.Sigil, 1));
+                ContainerRules.Shuffle(entries, _rng);
+                TelemetryLog.Write("sigil_drop", "monstro", monster.LogName);
+            }
             SpawnLoot(entries, Scatter(pos, 0.3f), ContainerKind.Restos, "restos do esqueleto", monster.LogName);
+        }
+
+        /// <summary>Cada Falsa Hidra deixa um contêiner com o sorteio do baú do tesouro.</summary>
+        private void OnBossDied(Boss boss)
+        {
+            if (!Playing) return;
+            List<LootEntry> entries = Roll(LootSource.TreasureChest);
+            entries.AddRange(Roll(LootSource.TreasureChest));
+            SpawnLoot(entries, Scatter(boss.transform.position, 0.5f), ContainerKind.Restos, $"restos da {boss.DisplayName}", boss.LogName);
         }
 
         /// <summary>Sorteia o conteúdo de um contêiner: recursos da tabela + itens com raridade, em ordem embaralhada.</summary>
@@ -251,7 +294,7 @@ namespace Game.Net
         {
             if (run == null || !Playing || run.Health.IsOut) return;
             float range = _match.InteractRange + _match.InteractTolerance;
-            if (!PlayerRun.FindTarget(run.transform.position, run.ServerBag.Has(ItemId.Key), range, out InteractTarget target)) return;
+            if (!PlayerRun.FindTarget(run.transform.position, run.ServerBag.Has(ItemId.Key), range, out InteractTarget target, run.ServerBag.Has(ItemId.Sigil))) return;
 
             switch (target.Kind)
             {
@@ -279,6 +322,18 @@ namespace Game.Net
                     if (MonsterDirector.Instance != null) MonsterDirector.Instance.Rebake(); // monstros passam a usar a porta
                     Telemetry($"door_open jogador={run.OwnerId}");
                     TelemetryLog.Write("door_open", "jogador", run.OwnerId);
+                    break;
+                case InteractKind.Altar:
+                    if (!run.ServerRemove(ItemId.Sigil))
+                    {
+                        run.ServerNotice("O altar pede o Olho da Hidra");
+                        return;
+                    }
+                    RunState.Instance.ServerUseAltar();
+                    Boss.ServerSummon(_brutePrefab, _seerPrefab, RunFloor.AltarPosition, run.transform.position);
+                    run.ServerNotice("As Falsas Hidras despertaram");
+                    Telemetry($"boss_summon jogador={run.OwnerId}");
+                    TelemetryLog.Write("boss_summon", "jogador", run.OwnerId);
                     break;
                 case InteractKind.Loot:
                     target.Drop.ServerStartLoot(run);

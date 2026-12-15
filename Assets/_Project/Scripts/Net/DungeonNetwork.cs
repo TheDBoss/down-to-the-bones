@@ -36,6 +36,11 @@ namespace Game.Net
         [SerializeField] private ItemCatalog _itemCatalog;
         [Tooltip("Porta trancada do Tesouro (visual e colisor, sem rede: o estado vem do RunState).")]
         [SerializeField] private GameObject _doorPrefab;
+        [Header("Chefe duplo As Falsas Hidras")]
+        [SerializeField] private Boss _brutePrefab;
+        [SerializeField] private Boss _seerPrefab;
+        [Tooltip("Altar da sala de Combate (só visual).")]
+        [SerializeField] private GameObject _altarPrefab;
 
         /// <summary>Seed em uso neste processo (-1 antes de montar).</summary>
         public static int CurrentSeed { get; private set; } = -1;
@@ -68,7 +73,8 @@ namespace Game.Net
                 ? forced
                 : new System.Random().Next(0, int.MaxValue);
 
-            RunDirector.Create(gameObject, this, _lootSettings, _matchSettings, _lootDropPrefab, _runStatePrefab, _itemCatalog);
+            RunDirector.Create(gameObject, this, _lootSettings, _matchSettings, _lootDropPrefab, _runStatePrefab, _itemCatalog)
+                .SetBossPrefabs(_brutePrefab, _seerPrefab);
             ServerStartFloor(seed);
         }
 
@@ -118,7 +124,7 @@ namespace Game.Net
             DungeonRuntime.Build(seed, _library);
             CurrentSeed = seed;
             float tickDelta = _nm.TimeManager != null ? (float)_nm.TimeManager.TickDelta : 1f / 30f;
-            RunFloor.Setup(DungeonRuntime.Root, _doorPrefab, _matchSettings, tickDelta);
+            RunFloor.Setup(DungeonRuntime.Root, _doorPrefab, _matchSettings, tickDelta, _altarPrefab);
             FloorBuilt?.Invoke(DungeonRuntime.Root);
             DungeonLayout layout = DungeonRuntime.Current;
             Debug.Log($"[Andar] seed={seed} hash={layout.Hash():X8} tentativas={layout.Attempts} servidor={asServer} salas={DungeonRuntime.Describe(layout)}");

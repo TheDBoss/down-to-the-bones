@@ -1,6 +1,9 @@
 using System.IO;
 using System.Linq;
+using FishNet.Component.Transforming;
+using FishNet.Object;
 using Game.Client;
+using Game.Net;
 using Game.Shared;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -59,6 +62,113 @@ namespace Game.Editor
             Object.DestroyImmediate(root);
             Debug.Log($"[Chefes] {name}: {AnimationClips(fbx).Length} clipes -> {prefabPath}");
             return prefab;
+        }
+
+        /// <summary>
+        /// Prefabs de rede das duas hidras (NetworkObject, posição sincronizada, lógica <see cref="Boss"/> e o visual
+        /// aninhado) e o altar. Chamado pelo Phase0SceneBuilder.
+        /// </summary>
+        public static (Boss brute, Boss seer, GameObject altar) BuildNetworkPrefabs(CombatSettings combat, Material telegraph)
+        {
+            BuildAll();
+            Boss brute = BuildNetworkBoss(BossKind.Brute, BrutePrefab, "Boss_FalseHydra_Brute", 1.3f, 3f, combat, telegraph);
+            Boss seer = BuildNetworkBoss(BossKind.Seer, SeerPrefab, "Boss_FalseHydra_Seer", 1.0f, 4f, combat, telegraph);
+            return (brute, seer, BuildAltar());
+        }
+
+        private static Boss BuildNetworkBoss(BossKind kind, string visualPrefab, string name, float radius, float height,
+            CombatSettings combat, Material telegraph)
+        {
+            var root = new GameObject(name);
+            root.AddComponent<NetworkObject>();
+            var nt = root.AddComponent<NetworkTransform>();
+            Set(nt, "_clientAuthoritative", p => p.boolValue = false);
+            var col = root.AddComponent<CapsuleCollider>();
+            col.isTrigger = true; // golpes e projéteis usam a posição e o raio do corpo
+            col.radius = radius;
+            col.height = height;
+            col.center = new Vector3(0f, height / 2f, 0f);
+            var boss = root.AddComponent<Boss>();
+            Set(boss, "_kind", p => p.enumValueIndex = (int)kind);
+            Set(boss, "_combat", p => p.objectReferenceValue = combat);
+            var visual = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(visualPrefab), root.transform);
+            visual.name = "Visual";
+            var fb = root.AddComponent<BossFeedback>();
+            Set(fb, "_boss", p => p.objectReferenceValue = boss);
+            Set(fb, "_telegraphMaterial", p => p.objectReferenceValue = telegraph);
+            string path = $"Assets/_Project/Prefabs/Monsters/{name}.prefab";
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+            Object.DestroyImmediate(root);
+            Debug.Log($"[Chefes] prefab de rede {path}");
+            return prefab.GetComponent<Boss>();
+        }
+
+        /// <summary>Altar de pedra com um olho vermelho que acende quando o Olho da Hidra é posto.</summary>
+        private static GameObject BuildAltar()
+        {
+            var root = new GameObject("Altar_FalseHydra");
+            Material stone = LitMat("AltarStone.mat", new Color(0.36f, 0.34f, 0.32f), 0f);
+            Material eyeMat = LitMat("AltarEye.mat", new Color(0.9f, 0.1f, 0.08f), 2.5f);
+            Shape(PrimitiveType.Cylinder, root.transform, "Base", new Vector3(1.6f, 0.15f, 1.6f), new Vector3(0f, 0.15f, 0f), stone);
+            Shape(PrimitiveType.Cube, root.transform, "Coluna", new Vector3(0.8f, 0.9f, 0.8f), new Vector3(0f, 0.75f, 0f), stone);
+            Shape(PrimitiveType.Cube, root.transform, "Tampo", new Vector3(1.2f, 0.15f, 1.2f), new Vector3(0f, 1.27f, 0f), stone);
+            GameObject eye = Shape(PrimitiveType.Sphere, root.transform, "Olho", Vector3.one * 0.4f, new Vector3(0f, 1.55f, 0f), eyeMat);
+            var light = new GameObject("Luz").AddComponent<Light>();
+            light.transform.SetParent(eye.transform, false);
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.2f, 0.15f);
+            light.range = 6f;
+            light.intensity = 3f;
+            eye.SetActive(false);
+            string path = "Assets/_Project/Prefabs/Props/Altar_FalseHydra.prefab";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static GameObject Shape(PrimitiveType type, Transform parent, string name, Vector3 scale, Vector3 pos, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            Object.DestroyImmediate(go.GetComponent<Collider>()); // só visual: não mexe no NavMesh nem em projéteis
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static Material LitMat(string file, Color color, float emission)
+        {
+            string path = "Assets/_Project/Art/Materials/" + file;
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetColor("_BaseColor", color);
+            if (emission > 0f)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", color * emission);
+            }
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static void Set(Object target, string path, System.Action<SerializedProperty> set)
+        {
+            var so = new SerializedObject(target);
+            SerializedProperty prop = so.FindProperty(path);
+            if (prop == null)
+            {
+                Debug.LogError($"[Chefes] Campo '{path}' não encontrado em {target.GetType().Name}.");
+                return;
+            }
+            set(prop);
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Rig genérico (não humanoide), avatar do próprio modelo, sem materiais do FBX, Idle em laço.</summary>

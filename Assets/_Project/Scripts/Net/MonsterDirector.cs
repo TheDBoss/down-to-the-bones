@@ -80,6 +80,8 @@ namespace Game.Net
         {
             foreach (Monster m in Monster.All.ToArray())
                 if (m != null && m.NetworkObject != null && m.NetworkObject.IsSpawned) m.NetworkObject.Despawn();
+            foreach (Boss b in Boss.All.ToArray())
+                if (b != null && b.NetworkObject != null && b.NetworkObject.IsSpawned) b.NetworkObject.Despawn();
             _layout = null;
             if (Instance == this) Instance = null;
             Destroy(this);

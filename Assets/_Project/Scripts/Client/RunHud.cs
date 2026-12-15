@@ -80,7 +80,7 @@ namespace Game.Client
                 return;
             }
 
-            if (!run.Health.IsDead && PlayerRun.FindTarget(run.transform.position, run.HasKey, Match.InteractRange, out InteractTarget target))
+            if (!run.Health.IsDead && PlayerRun.FindTarget(run.transform.position, run.HasKey, Match.InteractRange, out InteractTarget target, run.HasSigil))
             {
                 Color previous = GUI.color;
                 GUI.color = target.Blocked ? new Color(1f, 0.6f, 0.5f) : Color.white;
@@ -125,7 +125,7 @@ namespace Game.Client
                 if (counts[i] <= 0) continue;
                 var item = (ItemId)i;
                 int value = counts[i] * Loot.Value(item);
-                string right = item == ItemId.Key ? "abre o Tesouro" : $"{value} de ouro";
+                string right = item == ItemId.Key ? "abre o Tesouro" : item == ItemId.Sigil ? "invoca as Falsas Hidras no altar" : $"{value} de ouro";
                 GUI.Label(new Rect(x, ly, w, 18f), $"{LootSettings.Name(item)} x{counts[i]}  ({right})");
                 ly += 18f;
             }

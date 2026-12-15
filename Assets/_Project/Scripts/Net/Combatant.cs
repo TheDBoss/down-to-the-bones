@@ -29,5 +29,8 @@ namespace Game.Net
 
         /// <summary>Cópia para iterar enquanto o dano pode matar e remover alguém da lista.</summary>
         public static ICombatant[] Snapshot() => All.ToArray();
+
+        /// <summary>Raio do corpo para golpes e projéteis (chefes grandes contam pela borda).</summary>
+        public static float RadiusOf(ICombatant c) => c is IBodyRadius b ? b.BodyRadius : Game.Shared.CombatRules.TargetRadius;
     }
 }

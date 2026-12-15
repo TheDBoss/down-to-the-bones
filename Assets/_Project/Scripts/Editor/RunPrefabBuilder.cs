@@ -47,6 +47,8 @@ namespace Game.Editor
             visuals[(int)ItemId.Crystal] = Shape(PrimitiveType.Cube, root.transform, "Cristal", new Vector3(0.22f, 0.3f, 0.22f),
                 Quaternion.Euler(45f, 0f, 45f), Flat("ItemCrystal.mat", new Color(0.4f, 0.95f, 1f, 1f)));
             visuals[(int)ItemId.Key] = Model("key", root.transform, "Chave", 0.9f);
+            visuals[(int)ItemId.Sigil] = Shape(PrimitiveType.Sphere, root.transform, "Olho da Hidra", new Vector3(0.3f, 0.3f, 0.3f),
+                Quaternion.identity, Flat("ItemSigil.mat", new Color(0.95f, 0.12f, 0.08f, 1f)));
             foreach (GameObject v in visuals) v.transform.localPosition = new Vector3(0f, 0.35f, 0f);
 
             GameObject backpack = Model("trunk_small_A", root.transform, "Mochila", 1.4f);

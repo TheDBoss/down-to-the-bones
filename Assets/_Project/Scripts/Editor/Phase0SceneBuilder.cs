@@ -226,6 +226,12 @@ namespace Game.Editor
             SetProperty(dungeon, "_itemCatalog", p => p.objectReferenceValue = ItemAssetBuilder.LoadOrCreateCatalog());
             SetProperty(dungeon, "_doorPrefab", p => p.objectReferenceValue = door);
 
+            // Chefe duplo As Falsas Hidras: altar na sala de Combate, invocado com o Olho da Hidra.
+            var bosses = BossAssetBuilder.BuildNetworkPrefabs(LoadOrCreateCombatSettings(), telegraph);
+            SetProperty(dungeon, "_brutePrefab", p => p.objectReferenceValue = bosses.brute);
+            SetProperty(dungeon, "_seerPrefab", p => p.objectReferenceValue = bosses.seer);
+            SetProperty(dungeon, "_altarPrefab", p => p.objectReferenceValue = bosses.altar);
+
             var spawner = nm.GetComponent<PlayerSpawner>();
             spawner.SetPlayerPrefab(playerPrefab);
             spawner.Spawns = new[] { CreateSpawn("Spawn A", -2f), CreateSpawn("Spawn B", 2f) };

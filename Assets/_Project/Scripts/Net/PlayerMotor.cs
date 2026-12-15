@@ -564,7 +564,7 @@ namespace Game.Net
             {
                 if (target == null || ReferenceEquals(target, _health) || target.IsDead) continue;
                 Vector3 targetPos = target.transform.position;
-                if (!CombatRules.IsInSwingArea(origin, forward, targetPos, combat.SwordRange, combat.SwordArcDegrees))
+                if (!CombatRules.IsInSwingArea(origin, forward, targetPos, combat.SwordRange, combat.SwordArcDegrees, Combatants.RadiusOf(target)))
                     continue;
 
                 int baseDamage = Mathf.RoundToInt(combat.SwordDamage * (_stats.WeaponMultiplier > 0f ? _stats.WeaponMultiplier : 1f));

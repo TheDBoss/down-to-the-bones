@@ -26,6 +26,8 @@ namespace Game.Net
         Door,
         /// <summary>Contêiner de loot: baú aberto, restos, mochila.</summary>
         Loot,
+        /// <summary>Altar da sala de Combate: com o Olho da Hidra, invoca as Falsas Hidras.</summary>
+        Altar,
     }
 
     public struct InteractTarget
@@ -86,6 +88,7 @@ namespace Game.Net
 
         public int Count(ItemId item) => (int)item < _bag.Count ? _bag[(int)item] : 0;
         public bool HasKey => Count(ItemId.Key) > 0;
+        public bool HasSigil => Count(ItemId.Sigil) > 0;
 
         public int[] Counts()
         {
@@ -306,7 +309,7 @@ namespace Game.Net
         /// O que dá para usar com F a partir de <paramref name="position"/>: baú fechado, porta trancada ou mochila.
         /// Mesmo cálculo no cliente (aviso na tela) e no servidor (com uma folga para o lag).
         /// </summary>
-        public static bool FindTarget(Vector3 position, bool hasKey, float range, out InteractTarget target)
+        public static bool FindTarget(Vector3 position, bool hasKey, float range, out InteractTarget target, bool hasSigil = false)
         {
             target = default;
             float best = float.MaxValue;
@@ -336,6 +339,20 @@ namespace Game.Net
                     {
                         Kind = InteractKind.Door, Position = RunFloor.DoorPosition, Blocked = !hasKey,
                         Label = hasKey ? "F: destrancar a porta (usa a chave)" : "Porta trancada: precisa da chave",
+                    };
+                }
+            }
+
+            if (RunFloor.HasAltar && !RunFloor.AltarUsed)
+            {
+                float d = (RunFloor.AltarPosition - pos).magnitude - 0.8f;
+                if (d <= range && d < best)
+                {
+                    best = d;
+                    target = new InteractTarget
+                    {
+                        Kind = InteractKind.Altar, Position = RunFloor.AltarPosition, Blocked = !hasSigil,
+                        Label = hasSigil ? "F: pôr o Olho da Hidra no altar (invoca o chefe)" : "Altar vazio: precisa do Olho da Hidra",
                     };
                 }
             }

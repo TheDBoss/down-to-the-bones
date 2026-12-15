@@ -23,6 +23,7 @@ namespace Game.Net
 
         private readonly SyncVar<int> _chestMask = new(0);
         private readonly SyncVar<bool> _doorOpen = new(false);
+        private readonly SyncVar<bool> _altarUsed = new(false);
         private readonly SyncVar<MatchPhase> _phase = new(MatchPhase.Playing);
         private readonly SyncVar<int> _match = new(1);
 
@@ -42,6 +43,7 @@ namespace Game.Net
             };
             _chestMask.OnChange += (_, _, _) => ApplyToFloor();
             _doorOpen.OnChange += (_, _, _) => ApplyToFloor();
+            _altarUsed.OnChange += (_, _, _) => ApplyToFloor();
         }
 
         public override void OnStartNetwork()
@@ -63,13 +65,13 @@ namespace Game.Net
         private void OnFloorChanged()
         {
             if (_applying) return;
-            if (RunFloor.ChestMask != _chestMask.Value || RunFloor.DoorOpen != _doorOpen.Value) ApplyToFloor();
+            if (RunFloor.ChestMask != _chestMask.Value || RunFloor.DoorOpen != _doorOpen.Value || RunFloor.AltarUsed != _altarUsed.Value) ApplyToFloor();
         }
 
         private void ApplyToFloor()
         {
             _applying = true;
-            RunFloor.Apply(_chestMask.Value, _doorOpen.Value);
+            RunFloor.Apply(_chestMask.Value, _doorOpen.Value, _altarUsed.Value);
             _applying = false;
         }
 
@@ -108,6 +110,13 @@ namespace Game.Net
         }
 
         [Server]
+        public void ServerUseAltar()
+        {
+            _altarUsed.Value = true;
+            ApplyToFloor();
+        }
+
+        [Server]
         public void ServerEndMatch(string summary, float restartSeconds)
         {
             _phase.Value = MatchPhase.Summary;
@@ -119,6 +128,7 @@ namespace Game.Net
         {
             _chestMask.Value = 0;
             _doorOpen.Value = false;
+            _altarUsed.Value = false;
             _phase.Value = MatchPhase.Playing;
             _match.Value++;
             ApplyToFloor();

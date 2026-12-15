@@ -10,6 +10,8 @@ namespace Game.Shared
         Iron = 2,
         Crystal = 3,
         Key = 4,
+        /// <summary>Olho da Hidra: posto no altar da sala de Combate, invoca o chefe duplo As Falsas Hidras.</summary>
+        Sigil = 5,
     }
 
     public enum LootSource : byte
@@ -24,7 +26,7 @@ namespace Game.Shared
     [CreateAssetMenu(menuName = "Down to the Bones/Loot Settings")]
     public class LootSettings : ScriptableObject
     {
-        public const int ItemCount = 5;
+        public const int ItemCount = 6;
 
         [Serializable]
         public struct Entry
@@ -99,7 +101,8 @@ namespace Game.Shared
             ItemId.Bone => "Osso",
             ItemId.Iron => "Ferro",
             ItemId.Crystal => "Cristal",
-            _ => "Chave",
+            ItemId.Key => "Chave",
+            _ => "Olho da Hidra",
         };
 
         private static LootSettings _defaults;

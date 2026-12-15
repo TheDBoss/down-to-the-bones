@@ -51,3 +51,10 @@ Nenhuma das duas é humanoide, então não dá para reaproveitar as animações 
 ## Origem e referências
 - A ideia vem de um monstro criado pela comunidade de D&D, a "False Hydra", do blog Goblin Punch (Arnold K., 2014). Nome, forma final e regras são do Down to the Bones.
 - O Luiz mandou referências: uma miniatura da Comet Lord e uma ilustração assinada. As duas têm direito autoral, então delas só usamos as características, descritas em texto. Nenhuma imagem delas entrou no gerador.
+
+## No jogo (teste, 2026-12-15)
+Números provisórios, ainda não passaram pelo game-designer. Código: `Assets/_Project/Scripts/Net/Boss.cs`, cliente `Client/BossFeedback.cs`.
+- **Invocação:** o primeiro esqueleto morto no andar deixa o **Olho da Hidra** (recurso lendário, sem valor em ouro). Com ele, F no **altar** da sala de Combate invoca as duas. Cada andar tem um altar e uma invocação. Teste rápido: `-summon` no servidor invoca 5 s depois do início.
+- **Bruta (700 de vida):** só se move pulando (até 8 m a cada 2,6 s; aviso vermelho no chão; 35 de dano em 3 m na queda). Perto: mordida grande (30, cone de 80°) ou bote de uma cabeça (12, 130°).
+- **Vidente (500 de vida):** plantada no lugar, gira para o alvo. Três raios em leque (14 cada) a cada 2,4 s; grito psíquico a cada 10 s (aviso de 1,8 s, 22 de dano em 8 m); bicada perto (15); se a Bruta passa de 60% de vida perdida, canaliza 3 s e cura 60.
+- Cada uma deixa restos com dois sorteios do baú do tesouro. Golpes e projéteis contam a partir da borda do corpo (Bruta 1,3 m, Vidente 1,0 m).

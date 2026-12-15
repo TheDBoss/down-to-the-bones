@@ -67,6 +67,7 @@ namespace Game.Shared
             ItemId.Iron => Rarity.Incomum,
             ItemId.Crystal => Rarity.Raro,
             ItemId.Key => Rarity.Epico,
+            ItemId.Sigil => Rarity.Lendario,
             _ => Rarity.Comum,
         };
 

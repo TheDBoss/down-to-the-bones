@@ -30,11 +30,16 @@ namespace Game.Net
         public static Vector3 Portal { get; private set; }
         public static bool DoorOpen { get; private set; }
         public static int ChestMask { get; private set; }
+        /// <summary>Altar das Falsas Hidras (sala de Combate): ponto livre perto do centro.</summary>
+        public static bool HasAltar { get; private set; }
+        public static Vector3 AltarPosition { get; private set; }
+        public static bool AltarUsed { get; private set; }
+        public static GameObject Altar { get; private set; }
 
         /// <summary>Andar montado ou estado mudado (porta, baús).</summary>
         public static event Action Changed;
 
-        public static void Setup(GameObject root, GameObject doorPrefab, MatchSettings settings, float tickDelta)
+        public static void Setup(GameObject root, GameObject doorPrefab, MatchSettings settings, float tickDelta, GameObject altarPrefab = null)
         {
             Chests.Clear();
             Plates.Clear();
@@ -43,6 +48,9 @@ namespace Game.Net
             DoorOpen = false;
             ChestMask = 0;
             Door = null;
+            HasAltar = false;
+            AltarUsed = false;
+            Altar = null;
             if (root == null) return;
 
             foreach (RoomMarker m in DungeonAssembler.Markers(root, MarkerKind.Chest))
@@ -108,15 +116,61 @@ namespace Game.Net
                 }
             }
             Physics.SyncTransforms();
+            SetupAltar(root, altarPrefab);
             Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Acha o lugar do altar na sala de Combate: o ponto mais perto do centro com 2,5 m livres de colisor
+        /// (pilares, caixas). Mesmo resultado em servidor e clientes (mesma geometria).
+        /// </summary>
+        private static void SetupAltar(GameObject root, GameObject altarPrefab)
+        {
+            DungeonLayout layout = DungeonRuntime.Current;
+            if (layout == null) return;
+            int room = layout.IndexOf(RoomType.Combat);
+            if (room < 0) return;
+            PlacedRoom r = layout.Rooms[room];
+            float cs = RoomCatalog.CellSize;
+            Vector3 center = new((r.X + r.Template.Width / 2f) * cs, 0f, (r.Y + r.Template.Height / 2f) * cs);
+            float best = float.MaxValue;
+            Vector3 spot = center;
+            var hits = new Collider[16];
+            for (float x = r.X * cs + 3f; x <= (r.X + r.Template.Width) * cs - 3f; x += 0.5f)
+            for (float z = r.Y * cs + 3f; z <= (r.Y + r.Template.Height) * cs - 3f; z += 0.5f)
+            {
+                var p = new Vector3(x, 0f, z);
+                float d = (p - center).sqrMagnitude;
+                if (d >= best) continue;
+                int n = Physics.OverlapSphereNonAlloc(p + Vector3.up, 2.5f, hits, ~0, QueryTriggerInteraction.Ignore);
+                bool free = true;
+                for (int i = 0; i < n; i++)
+                    if (hits[i].transform.IsChildOf(root.transform) && hits[i].bounds.size.y > 0.3f) { free = false; break; }
+                if (!free) continue;
+                best = d;
+                spot = p;
+            }
+            HasAltar = true;
+            AltarPosition = spot;
+            if (altarPrefab != null)
+            {
+                Altar = UnityEngine.Object.Instantiate(altarPrefab, spot, Quaternion.identity, root.transform);
+                Altar.name = "Altar das Hidras";
+            }
         }
 
         public static bool IsChestOpened(int index) => (ChestMask & (1 << index)) != 0;
 
         /// <summary>Aplica o estado vindo do servidor (ou decidido nele).</summary>
-        public static void Apply(int chestMask, bool doorOpen)
+        public static void Apply(int chestMask, bool doorOpen, bool altarUsed = false)
         {
-            bool changed = chestMask != ChestMask || doorOpen != DoorOpen;
+            bool changed = chestMask != ChestMask || doorOpen != DoorOpen || altarUsed != AltarUsed;
+            AltarUsed = altarUsed;
+            if (Altar != null)
+            {
+                Transform eye = Altar.transform.Find("Olho");
+                if (eye != null) eye.gameObject.SetActive(altarUsed);
+            }
             for (int i = 0; i < Chests.Count; i++)
             {
                 if (Chests[i].Model == null) continue;

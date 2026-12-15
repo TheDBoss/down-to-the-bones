@@ -98,7 +98,7 @@ namespace Game.Net
                 {
                     if (target == null || target.IsDead || ReferenceEquals(target, p.Shooter)) continue;
                     if (p.Shooter != null && !Teams.CanHurt(p.Shooter.Team, target.Team)) continue;
-                    if (MagicRules.SegmentHitsTarget(p.Position, next, target.transform.position, p.Radius))
+                    if (MagicRules.SegmentHitsTarget(p.Position, next, target.transform.position, p.Radius + Combatants.RadiusOf(target) - CombatRules.TargetRadius))
                     {
                         hitPlayer = target;
                         break;
