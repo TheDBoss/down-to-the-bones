@@ -100,6 +100,7 @@ namespace Game.Editor
             RoomLibrary rooms = RoomPrefabBuilder.BuildAll();
             NetworkObject player = BuildPlayerPrefab();
             BuildScene(player, rooms);
+            StyleHBuilder.ApplyToGame();
             Debug.Log("[Fase 0] Cena Dungeon e prefab Player prontos.");
         }
 

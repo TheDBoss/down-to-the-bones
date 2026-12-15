@@ -40,30 +40,82 @@ namespace Game.Editor
         /// <summary>Personagens e chefes: mesma textura (UV próprio), com hachura e contorno.</summary>
         public static void ApplyToCharacter(GameObject go, float outline = 0.02f)
         {
-            Shader ink = Shader.Find("DTB/InkLit");
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
+                if (r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
                 var arr = r.sharedMaterials;
                 for (int i = 0; i < arr.Length; i++)
-                {
-                    if (arr[i] == null) continue;
-                    var m = new Material(ink);
-                    Texture t = arr[i].HasProperty("_BaseMap") ? arr[i].GetTexture("_BaseMap") : arr[i].mainTexture;
-                    m.SetTexture("_BaseMap", t);
-                    if (arr[i].HasProperty("_BumpMap") && arr[i].GetTexture("_BumpMap") != null)
-                    {
-                        m.SetTexture("_BumpMap", arr[i].GetTexture("_BumpMap"));
-                        m.EnableKeyword("_NORMALMAP");
-                    }
-                    m.SetColor("_BaseColor", arr[i].HasProperty("_BaseColor") ? arr[i].GetColor("_BaseColor") : Color.white);
-                    m.SetFloat("_Smoothness", 0.25f);
-                    m.SetFloat("_OutlineWidth", outline);
-                    m.SetFloat("_HatchStrength", 0.5f);
-                    m.SetFloat("_HatchStart", 0.12f);
-                    arr[i] = m;
-                }
+                    if (arr[i] != null) arr[i] = CharacterMaterial(arr[i], outline);
                 r.sharedMaterials = arr;
             }
+        }
+
+        /// <summary>Versão H de um material de personagem (salva como asset, para valer dentro dos prefabs).</summary>
+        private static Material CharacterMaterial(Material src, float outline)
+        {
+            if (src.shader != null && src.shader.name == "DTB/InkLit") return src;
+            if (src.shader == null || !src.shader.name.Contains("Lit")) return src; // telegrafo, efeitos: ficam como estão
+            string folder = Mats + "Characters/";
+            Directory.CreateDirectory(folder);
+            string path = folder + src.name.Replace(" (Instance)", "") + "_H.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(Shader.Find("DTB/InkLit"));
+                AssetDatabase.CreateAsset(m, path);
+            }
+            Texture t = src.HasProperty("_BaseMap") ? src.GetTexture("_BaseMap") : src.mainTexture;
+            m.SetTexture("_BaseMap", t);
+            if (src.HasProperty("_BumpMap") && src.GetTexture("_BumpMap") != null)
+            {
+                m.SetTexture("_BumpMap", src.GetTexture("_BumpMap"));
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.SetColor("_BaseColor", src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : Color.white);
+            m.SetFloat("_Smoothness", 0.25f);
+            m.SetFloat("_OutlineWidth", outline);
+            m.SetFloat("_HatchStrength", 0.5f);
+            m.SetFloat("_HatchStart", 0.12f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>
+        /// Leva o estilo H para o jogo: salas, jogador, monstros e chefes. Chamado no fim do Phase0SceneBuilder.BuildAll.
+        /// </summary>
+        public static void ApplyToGame()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { RoomPrefabBuilder.RoomsFolder }))
+                EditPrefab(AssetDatabase.GUIDToAssetPath(guid), ApplyToDungeon);
+            EditPrefab("Assets/_Project/Prefabs/Player/Player.prefab", g => ApplyToCharacter(g));
+            foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { MonsterPrefabBuilder.Folder }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                EditPrefab(path, g => ApplyToCharacter(g, path.Contains("Boss") ? 0.03f : 0.02f));
+            }
+            var cam = MoodBuilder.LoadOrCreateCameraSettings();
+            cam.Ambient = 0.2f; // um pouco mais claro que o teste (estava escuro demais)
+            EditorUtility.SetDirty(cam);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void EditPrefab(string path, System.Action<GameObject> edit)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) return;
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            edit(root);
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+
+        /// <summary>Neblina do estilo H (o MoodBuilder chama ao montar a cena).</summary>
+        public static void ApplyFog()
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.035f, 0.035f, 0.045f);
+            RenderSettings.fogStartDistance = 30f;
+            RenderSettings.fogEndDistance = 55f;
         }
 
         /// <summary>Neblina escura e o pós-processamento H (dessaturado, frio, contraste alto, vinheta forte).</summary>
@@ -82,11 +134,12 @@ namespace Game.Editor
             volume.sharedProfile = Profile();
         }
 
-        private static VolumeProfile Profile()
+        public static VolumeProfile Profile()
         {
             Directory.CreateDirectory(Mats);
-            AssetDatabase.DeleteAsset(ProfilePath);
-            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(ProfilePath);
+            if (profile != null) return profile; // mantém o GUID (a cena aponta para ele)
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, ProfilePath);
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.5f);
@@ -100,7 +153,7 @@ namespace Game.Editor
             var color = profile.Add<ColorAdjustments>(true);
             color.contrast.Override(20f);
             color.saturation.Override(-42f);
-            color.postExposure.Override(1.1f);
+            color.postExposure.Override(1.25f);
             var grain = profile.Add<FilmGrain>(true);
             grain.type.Override(FilmGrainLookup.Medium3);
             grain.intensity.Override(0.25f);

@@ -23,4 +23,4 @@ MonoBehaviour:
   TorchIntensity: 3.2
   TorchRange: 10
   TorchFlicker: 0.12
-  Ambient: 0.05
+  Ambient: 0.2

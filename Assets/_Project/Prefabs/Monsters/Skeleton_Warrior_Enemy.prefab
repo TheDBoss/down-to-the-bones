@@ -264,6 +264,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 00a2c7b48f74a2944b8cd425bfc1bd9f, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 074c50f54fcd7894bb82706e58e3fb7b, type: 2}
     - target: {fileID: 919132149155446097, guid: 00a2c7b48f74a2944b8cd425bfc1bd9f, type: 3}
       propertyPath: m_Name
       value: Arma
@@ -333,7 +337,7 @@ PrefabInstance:
     - target: {fileID: 3293643186480263152, guid: aa17135475b4b55458447526139f4f5d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: f8394debf1422a94aa0850edffdfade9, type: 2}
+      objectReference: {fileID: 2100000, guid: cefc3cfc3f9943f4491d68d5d23da894, type: 2}
     - target: {fileID: 5866666021909216657, guid: aa17135475b4b55458447526139f4f5d, type: 3}
       propertyPath: m_Controller
       value: 

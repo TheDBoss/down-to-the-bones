@@ -55,7 +55,7 @@ namespace Game.Editor
             RenderSettings.ambientLight = new Color(0.75f, 0.85f, 1f) * s.Ambient;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.reflectionIntensity = 0.2f;
-            RenderSettings.fog = false;
+            StyleHBuilder.ApplyFog();
         }
 
         /// <summary>Volume global: vinheta, bloom suave e sombras puxando para o azul.</summary>
@@ -64,7 +64,7 @@ namespace Game.Editor
             var go = new GameObject("PosProcessamento");
             var volume = go.AddComponent<Volume>();
             volume.isGlobal = true;
-            volume.sharedProfile = LoadOrCreateProfile();
+            volume.sharedProfile = StyleHBuilder.Profile(); // estilo H (antes: LoadOrCreateProfile)
         }
 
         private static VolumeProfile LoadOrCreateProfile()

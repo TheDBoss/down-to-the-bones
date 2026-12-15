@@ -207,6 +207,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Visual
       objectReference: {fileID: 0}
+    - target: {fileID: 5468382044972269240, guid: bf5b92e1d02837641a8b0405fc19e882, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4fa1e3b091fdf544aa6aa0cff86af2cd, type: 2}
     - target: {fileID: 6144124285732424729, guid: bf5b92e1d02837641a8b0405fc19e882, type: 3}
       propertyPath: m_Controller
       value: 
