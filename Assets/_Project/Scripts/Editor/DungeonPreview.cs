@@ -130,7 +130,6 @@ namespace Game.Editor
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, "bau.png");
             Render(cam, path);
-            Render(cam, path); // a segunda passada garante as texturas novas já enviadas à GPU
             Debug.Log($"[Captura] baú seed={seed} -> {path}");
         }
 
@@ -343,15 +342,23 @@ namespace Game.Editor
                 ("Rig_Medium_General", "Use_Item", 0.55f), ("Rig_Medium_General", "Throw", 0.6f),
                 ("Rig_Medium_General", "Hit_A", 0.2f), ("Rig_Medium_General", "Death_A", 0.79f),
             };
+            // Duas fileiras: esqueleto inimigo (frente) e o jogador (atrás). Clipes humanoides: amostra pelo Animator.
             var warrior = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Warrior_Enemy.prefab");
+            var player = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player/Player.prefab");
+            for (int row = 0; row < 2; row++)
             for (int k = 0; k < poses.Length; k++)
             {
-                var go = (GameObject)PrefabUtility.InstantiatePrefab(warrior);
-                go.transform.SetPositionAndRotation(origin + new Vector3(k * 1.9f, 0f, 4f), Quaternion.Euler(0f, 200f, 0f));
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(row == 0 ? warrior : player);
+                go.transform.SetPositionAndRotation(origin + new Vector3(k * 1.9f, 0f, 4f + row * 2.2f), Quaternion.Euler(0f, 200f, 0f));
                 AnimationClip clip = AssetDatabase.LoadAllAssetsAtPath(rig + poses[k].fbx + ".fbx").OfType<AnimationClip>()
                     .FirstOrDefault(c => c.name == poses[k].clip);
                 Transform visual = go.transform.Find("Visual");
-                if (clip != null && visual != null) clip.SampleAnimation(visual.gameObject, poses[k].t);
+                Animator animator = visual != null ? visual.GetComponent<Animator>() : null;
+                if (clip == null || animator == null) continue;
+                if (!AnimationMode.InAnimationMode()) AnimationMode.StartAnimationMode();
+                AnimationMode.BeginSampling();
+                AnimationMode.SampleAnimationClip(animator.gameObject, clip, poses[k].t);
+                AnimationMode.EndSampling();
             }
             var lightGo = new GameObject("Luz");
             lightGo.transform.position = origin + new Vector3(4.75f, 4f, 2f);
@@ -369,6 +376,7 @@ namespace Game.Editor
             cam.fieldOfView = 40f;
             string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img", "animacoes.png"));
             Render(cam, path);
+            if (AnimationMode.InAnimationMode()) AnimationMode.StopAnimationMode();
             Debug.Log($"[Captura] animacoes -> {path}");
         }
 
@@ -409,6 +417,7 @@ namespace Game.Editor
         {
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             cam.targetTexture = rt;
+            cam.Render(); // primeira passada: envia à GPU as texturas recém-importadas
             cam.Render();
             RenderTexture.active = rt;
             var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);

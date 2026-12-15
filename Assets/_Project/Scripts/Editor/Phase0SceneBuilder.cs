@@ -22,8 +22,8 @@ namespace Game.Editor
         private const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/Player.prefab";
         private const string NetworkManagerPrefabPath = "Assets/FishNet/Demos/Prefabs/NetworkManager.prefab";
         private const string HudPrefabPath = "Assets/FishNet/Demos/Prefabs/NetworkHudCanvas.prefab";
-        private const string PlayerModelPath =
-            "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx";
+        private const string PlayerModelPath = "Assets/_Project/Art/Models/Characters/SK_Mercenary.fbx";
+        private const string PlayerAlbedoPath = "Assets/_Project/Art/Models/Characters/SK_Mercenary_albedo.png";
 
         private const string CombatSettingsPath = "Assets/_Project/Data/CombatSettings.asset";
         private const string SwingMaterialPath = "Assets/_Project/Art/Materials/SwingArc.mat";
@@ -118,10 +118,12 @@ namespace Game.Editor
             root.AddComponent<PlayerMotor>();
 
             GameObject visual;
+            AnimationBuilder.EnsureHumanoid(PlayerModelPath);
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerModelPath);
             if (model != null)
             {
                 visual = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
+                AnimationBuilder.ApplyAlbedo(visual, PlayerAlbedoPath);
             }
             else
             {

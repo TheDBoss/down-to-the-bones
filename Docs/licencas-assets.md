@@ -14,6 +14,8 @@
 | --- | --- | --- | --- |
 | SM_Chest_Loot (baú de loot, 300 triângulos) | Modelo próprio, gerado por script (Tools/Blender/chest_loot.py, skill blender-lpm-skill) | Do projeto, sem licença de terceiro | 2026-12-14 |
 | SM_Chest_Dark (baú dark fantasy, 500 triângulos) | Concept FLUX.1 schnell, 3D TripoSG e textura Hunyuan3D 2.1 Paint, reduzido com Tools/Blender/bake_lowpoly.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
+| SK_Mercenary (jogador, 3.972 triângulos) | Mesma pipeline do baú + rig por Tools/Blender/rig_humanoid.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
+| SK_SkeletonSoldier (esqueleto inimigo, 2.490 triângulos) | Mesma pipeline do baú + rig por Tools/Blender/rig_humanoid.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 
 ## Ferramentas de IA (geração local, no PC do Luiz)
 

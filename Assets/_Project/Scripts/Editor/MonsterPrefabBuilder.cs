@@ -19,6 +19,9 @@ namespace Game.Editor
         public const string Folder = "Assets/_Project/Prefabs/Monsters";
         public const string SettingsPath = "Assets/_Project/Data/MonsterSettings.asset";
         private const string Characters = "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/";
+        // Esqueleto soldado próprio (concept FLUX -> TripoSG + Hunyuan Paint -> bake_lowpoly -> rig_humanoid).
+        private const string OwnSkeleton = "Assets/_Project/Art/Models/Characters/SK_SkeletonSoldier.fbx";
+        private const string OwnSkeletonAlbedo = "Assets/_Project/Art/Models/Characters/SK_SkeletonSoldier_albedo.png";
         private const string Weapons = "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/assets/fbx(unity)/";
 
         public static MonsterSettings LoadOrCreateSettings()
@@ -53,7 +56,9 @@ namespace Game.Editor
             Set(monster, "_magic", p => p.objectReferenceValue = magic);
 
             // Modelo: Minion (guerreiro inimigo, diferente do Warrior dos jogadores) e Rogue com besta (arqueiro).
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(Characters + (archer ? "Skeleton_Rogue.fbx" : "Skeleton_Minion.fbx"));
+            string modelPath = archer ? Characters + "Skeleton_Rogue.fbx" : OwnSkeleton;
+            AnimationBuilder.EnsureHumanoid(modelPath);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             GameObject visual = model != null
                 ? (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform)
                 : GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -64,6 +69,7 @@ namespace Game.Editor
                 visual.transform.localPosition = Vector3.up;
             }
             visual.name = "Visual";
+            if (model != null && !archer) AnimationBuilder.ApplyAlbedo(visual, OwnSkeletonAlbedo);
             if (model != null) AnimationBuilder.Attach(visual, root.AddComponent<CharacterAnimation>(), null, null, monster);
             AttachWeapon(visual.transform, archer ? "Skeleton_Crossbow" : "Skeleton_Blade");
 

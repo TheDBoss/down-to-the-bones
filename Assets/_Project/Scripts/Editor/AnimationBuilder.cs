@@ -24,6 +24,8 @@ namespace Game.Editor
         public static RuntimeAnimatorController Controller()
         {
             if (_cached != null) return _cached;
+            EnsureHumanoid(General);
+            EnsureHumanoid(Movement);
             SetLooping(General, "Idle_A");
             SetLooping(Movement, "Walking_A", "Running_A");
 
@@ -100,6 +102,42 @@ namespace Game.Editor
             exit.duration = 0.15f;
         }
 
+        /// <summary>
+        /// Importa o FBX como Humanoid (avatar do próprio modelo). Assim as animações do KayKit tocam em qualquer
+        /// corpo com os mesmos nomes de ossos, inclusive os personagens próprios (Tools/Blender/rig_humanoid.py).
+        /// </summary>
+        public static void EnsureHumanoid(string fbx)
+        {
+            var importer = AssetImporter.GetAtPath(fbx) as ModelImporter;
+            if (importer == null)
+            {
+                Debug.LogError($"[Anim] FBX não encontrado: {fbx}");
+                return;
+            }
+            if (importer.animationType == ModelImporterAnimationType.Human
+                && importer.avatarSetup == ModelImporterAvatarSetup.CreateFromThisModel) return;
+            importer.animationType = ModelImporterAnimationType.Human;
+            importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            importer.SaveAndReimport();
+        }
+
+        /// <summary>Material URP/Lit com a textura assada do personagem próprio (cor única, sem paleta do KayKit).</summary>
+        public static void ApplyAlbedo(GameObject visual, string albedoPath)
+        {
+            string matPath = System.IO.Path.ChangeExtension(albedoPath, null).Replace("_albedo", "") + ".mat";
+            matPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(matPath), "M_" + System.IO.Path.GetFileName(matPath)).Replace('\\', '/');
+            var material = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, matPath);
+            }
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(albedoPath));
+            material.SetFloat("_Smoothness", 0.1f);
+            EditorUtility.SetDirty(material);
+            foreach (Renderer r in visual.GetComponentsInChildren<Renderer>()) r.sharedMaterials = new[] { material };
+        }
+
         private static AnimationClip Clip(string fbx, string name)
         {
             AnimationClip clip = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>().FirstOrDefault(c => c.name == name);
@@ -114,6 +152,14 @@ namespace Game.Editor
             bool changed = false;
             foreach (ModelImporterClipAnimation c in clips)
             {
+                // Humanoide: a raiz fica presa (o movimento vem do PlayerMotor, não da animação).
+                if (!c.lockRootRotation || !c.lockRootHeightY || !c.lockRootPositionXZ || !c.keepOriginalOrientation
+                    || !c.keepOriginalPositionY || !c.keepOriginalPositionXZ)
+                {
+                    c.lockRootRotation = c.lockRootHeightY = c.lockRootPositionXZ = true;
+                    c.keepOriginalOrientation = c.keepOriginalPositionY = c.keepOriginalPositionXZ = true;
+                    changed = true;
+                }
                 if (!names.Contains(c.name) || c.loopTime) continue;
                 c.loopTime = true;
                 changed = true;
