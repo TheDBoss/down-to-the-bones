@@ -35,3 +35,6 @@ Thumbs.db
 # Saida temporaria das skills de Blender
 _work/
 __pycache__/
+
+# Configuração local do Claude (só deste PC)
+.claude/settings.local.json

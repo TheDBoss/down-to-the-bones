@@ -1,0 +1,95 @@
+[
+ {
+  "name": "A_scene_dungeon",
+  "style": "A",
+  "scene": true,
+  "seeds": [
+   103,
+   104
+  ],
+  "w": 1344,
+  "h": 768,
+  "prompt": "game screenshot concept of a top-down isometric 3D dungeon extraction game, camera tilted about 50 degrees from above, a stone dungeon room with torches on the walls, a small adventurer hero with a sword in the center fighting two skeleton warriors, an open treasure chest with gold glow, a few small loot items on the floor (gold coins, a potion bottle, an iron helmet) each with a soft colored glow ring on the ground, no glowing swords, warm torchlight against cool blue shadows, readable characters, no UI"
+ },
+ {
+  "name": "B_scene_dungeon",
+  "style": "B",
+  "scene": true,
+  "seeds": [
+   103,
+   104
+  ],
+  "w": 1344,
+  "h": 768,
+  "prompt": "game screenshot concept of a top-down isometric 3D dungeon extraction game, camera tilted about 50 degrees from above, a stone dungeon room with torches on the walls, a small adventurer hero with a sword in the center fighting two skeleton warriors, an open treasure chest with gold glow, a few small loot items on the floor (gold coins, a potion bottle, an iron helmet) each with a soft colored glow ring on the ground, no glowing swords, warm torchlight against cool blue shadows, readable characters, no UI"
+ },
+ {
+  "name": "A_hero",
+  "style": "A",
+  "seeds": [
+   11,
+   12
+  ],
+  "prompt": "young adventurer warrior hero, full body standing in neutral A-pose, arms slightly away from the body, legs apart, facing the viewer, leather and cloth armor with one iron shoulder pad, teal tunic, short red cape, belt with pouches, boots, empty hands, friendly determined face, front view"
+ },
+ {
+  "name": "B_hero",
+  "style": "B",
+  "seeds": [
+   11,
+   12
+  ],
+  "prompt": "young adventurer warrior hero, full body standing in neutral A-pose, arms slightly away from the body, legs apart, facing the viewer, leather and cloth armor with one iron shoulder pad, teal tunic, short red cape, belt with pouches, boots, empty hands, determined face, front view"
+ },
+ {
+  "name": "A_skeleton",
+  "style": "A",
+  "seeds": [
+   21,
+   22
+  ],
+  "prompt": "undead skeleton warrior monster, full body standing in neutral A-pose, arms slightly away from the body, facing the viewer, big skull with glowing cyan eyes, rusty dented helmet, torn leather rags, rusty bracers, not gory, front view"
+ },
+ {
+  "name": "B_skeleton",
+  "style": "B",
+  "seeds": [
+   21,
+   22
+  ],
+  "prompt": "undead skeleton warrior monster, full body standing in neutral A-pose, arms slightly away from the body, facing the viewer, skull with faint glowing cyan eyes, rusty dented helmet, torn leather rags, rusty bracers, not gory, front view"
+ },
+ {
+  "name": "A_chest",
+  "style": "A",
+  "seeds": [
+   31,
+   32
+  ],
+  "prompt": "wooden treasure chest with dark iron bands and corner plates, rounded lid, small bone skull ornament on the lock, three-quarter view from slightly above"
+ },
+ {
+  "name": "B_chest",
+  "style": "B",
+  "seeds": [
+   31
+  ],
+  "prompt": "wooden treasure chest with dark iron bands and corner plates, rounded lid, small bone skull ornament on the lock, three-quarter view from slightly above"
+ },
+ {
+  "name": "A_barrel",
+  "style": "A",
+  "seeds": [
+   41
+  ],
+  "prompt": "old wooden barrel with two iron hoops, three-quarter view from slightly above"
+ },
+ {
+  "name": "A_torch",
+  "style": "A",
+  "seeds": [
+   51
+  ],
+  "prompt": "medieval wall torch with iron bracket and wooden handle wrapped in cloth, unlit, three-quarter view"
+ }
+]

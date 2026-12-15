@@ -13,3 +13,17 @@
 | Asset | Origem | Licença | Criado em |
 | --- | --- | --- | --- |
 | SM_Chest_Loot (baú de loot, 300 triângulos) | Modelo próprio, gerado por script (Tools/Blender/chest_loot.py, skill blender-lpm-skill) | Do projeto, sem licença de terceiro | 2026-12-14 |
+
+## Ferramentas de IA (geração local, no PC do Luiz)
+
+Todo asset gerado com elas também vai na tabela de modelos próprios, com a ferramenta citada. Na Steam, declarar uso de IA na página do jogo.
+
+| Ferramenta | Uso | Licença | Observação |
+| --- | --- | --- | --- |
+| FLUX.1 schnell (Black Forest Labs) | Concept 2D | Apache 2.0 | Uso comercial livre |
+| TripoSG (VAST-AI) | Imagem para malha 3D | MIT | |
+| Hunyuan3D 2.1 Paint (Tencent) | Textura da malha | Tencent Hunyuan Community License | Não vale na União Europeia, no Reino Unido nem na Coreia do Sul. Revisar antes de lançar (a Steam vende nesses lugares) |
+| DINOv2 giant (Meta) | Parte do Hunyuan Paint | Apache 2.0 | |
+| BiRefNet | Remoção de fundo | MIT | |
+| Real-ESRGAN | Ampliação da textura | BSD-3-Clause | |
+| ComfyUI-3D-rocm | Nós de 3D para placa AMD | Apache 2.0 | |
