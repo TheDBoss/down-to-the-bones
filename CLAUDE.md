@@ -18,7 +18,7 @@ A sessão principal é o diretor: conversa com o Luiz, faz o que é pequeno e ch
 | Regra de jogo, números, economia, salas | game-designer | rpg, roguelike, survival-crafting, level-design |
 | C# de gameplay, UI, IA de monstro | programador-unity | unity-*, game-ai, unity-no-pc |
 | Rede, servidor, anticheat | engenheiro-de-rede | fishnet-autoritativo, unity-no-pc |
-| Modelo 3D no Blender | artista-3d | blender-lpm-skill, blender-* |
+| Modelo 3D no Blender, direção de arte, concept | artista-3d | blender-lpm-skill, blender-* |
 | Arte no Unity, shader, animação, fps | tech-artist | unity-animation, shader-programming, performance-optimization |
 | Teste, bug, playtest, telemetria | qa-balanceamento | unity-no-pc, performance-optimization |
 | Som e música | designer-de-audio | sound-effects, audio-design |
