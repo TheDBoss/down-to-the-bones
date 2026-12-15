@@ -345,6 +345,8 @@ namespace Game.Editor
             // Duas fileiras: esqueleto inimigo (frente) e o jogador (atrás). Clipes humanoides: amostra pelo Animator.
             var warrior = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Warrior_Enemy.prefab");
             var player = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player/Player.prefab");
+            // todas as amostras num bloco só: cada BeginSampling desfaz o que o anterior posou
+            var todo = new System.Collections.Generic.List<(GameObject go, AnimationClip clip, float t)>();
             for (int row = 0; row < 2; row++)
             for (int k = 0; k < poses.Length; k++)
             {
@@ -355,11 +357,12 @@ namespace Game.Editor
                 Transform visual = go.transform.Find("Visual");
                 Animator animator = visual != null ? visual.GetComponent<Animator>() : null;
                 if (clip == null || animator == null) continue;
-                if (!AnimationMode.InAnimationMode()) AnimationMode.StartAnimationMode();
-                AnimationMode.BeginSampling();
-                AnimationMode.SampleAnimationClip(animator.gameObject, clip, poses[k].t);
-                AnimationMode.EndSampling();
+                todo.Add((animator.gameObject, clip, poses[k].t));
             }
+            if (!AnimationMode.InAnimationMode()) AnimationMode.StartAnimationMode();
+            AnimationMode.BeginSampling();
+            foreach (var smp in todo) AnimationMode.SampleAnimationClip(smp.go, smp.clip, smp.t);
+            AnimationMode.EndSampling();
             var lightGo = new GameObject("Luz");
             lightGo.transform.position = origin + new Vector3(4.75f, 4f, 2f);
             var light = lightGo.AddComponent<Light>();
@@ -413,7 +416,7 @@ namespace Game.Editor
             }
         }
 
-        private static void Render(Camera cam, string path)
+        internal static void Render(Camera cam, string path)
         {
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             cam.targetTexture = rt;

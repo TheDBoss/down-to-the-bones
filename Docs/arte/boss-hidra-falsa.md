@@ -1,6 +1,13 @@
 # Ficha de arte: As Falsas Hidras (chefe duplo)
 
-Status (2026-12-15): os dois modelos base estão feitos e aprovados pelo Luiz. Falta rig, animação e entrar no jogo.
+Status (2026-12-15): os dois modelos base estão aprovados pelo Luiz. A **Bruta** já tem rig e 10 clipes no Unity (prefab só visual `Assets/_Project/Prefabs/Monsters/Boss_FalseHydra_Brute_Visual.prefab`, controlador `Assets/_Project/Art/Animation/FalseHydra_Brute.controller`, um gatilho por clipe). Falta a Vidente, a lógica do chefe e o shader de contorno.
+
+### Como refazer a Bruta
+1. `blender -b -P Tools/Blender/rig_creature.py -- _work/mesh3d/brute.glb _work/mesh3d/brute_rig.blend` (esqueleto automático: corpo pela abertura do volume em voxels, pescoços e patas por caminho na malha, mandíbula pela cor vermelha da boca; pesos pelas tools da skill blender-character-rigging).
+2. `blender -b _work/mesh3d/brute_rig.blend -P Tools/Blender/anim_brute.py -- SK_FalseHydra_Brute.fbx` (clipes por script; a raiz só escala, o deslocamento vai no quadril).
+3. Copiar FBX e texturas para `Assets/_Project/Art/Models/Bosses/` e rodar `Game.Editor.BossAssetBuilder.CaptureBrute` (monta importação, material, controlador, prefab e a imagem `Docs/img/hidra_bruta_poses.png`).
+Conferir o rig: `Tools/Blender/show_rig.py`. GIF dos clipes: `Tools/Blender/render_clips.py`.
+Clipes: Idle (laço), Bite, Jump_Slam, Strike_neck_L2/L3/R2/R3 (cabeças da frente), Hit, Death, Emerge.
 Estilo: H (mistura aprovada em 2026-12-15). Formas e materiais da "ruína grandiosa" (pedra fria, dourado gasto) com traço de nanquim, hachura nas sombras e vermelho de sangue seco. O traço vem de um shader de contorno no Unity, que ainda falta.
 
 ## A dupla
