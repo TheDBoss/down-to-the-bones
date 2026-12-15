@@ -54,7 +54,8 @@ namespace Game.Editor
         private static Material CharacterMaterial(Material src, float outline)
         {
             if (src.shader != null && src.shader.name == "DTB/InkLit") return src;
-            if (src.shader == null || !src.shader.name.Contains("Lit")) return src; // telegrafo, efeitos: ficam como estão
+            if (src.shader == null || !src.shader.name.Contains("Lit")) return src;
+            if (src.IsKeywordEnabled("_EMISSION")) return src; // olhos e brilhos continuam acesos // telegrafo, efeitos: ficam como estão
             string folder = Mats + "Characters/";
             Directory.CreateDirectory(folder);
             string path = folder + src.name.Replace(" (Instance)", "") + "_H.mat";
