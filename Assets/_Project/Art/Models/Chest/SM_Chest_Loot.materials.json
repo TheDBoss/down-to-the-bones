@@ -1,0 +1,86 @@
+{
+  "asset": "SM_Chest_Loot",
+  "material": "M_SM_Chest_Loot",
+  "shader": "Universal Render Pipeline/Lit",
+  "palette_size": [
+    96,
+    16
+  ],
+  "textures": {
+    "BaseColor": "SM_Chest_Loot_BaseColor.png",
+    "MaskMap": "SM_Chest_Loot_MaskMap.png"
+  },
+  "maskmap_layout": "R=metallic G=occlusion B=unused A=smoothness",
+  "cells": [
+    {
+      "cell": 1,
+      "name": "wood",
+      "baseColor": "#80502c",
+      "metallic": 0.0,
+      "smoothness": 0.25,
+      "roughness": 0.75,
+      "emission": 0.0,
+      "uv_center": [
+        0.25,
+        0.5
+      ],
+      "faces": 6
+    },
+    {
+      "cell": 2,
+      "name": "iron",
+      "baseColor": "#8a8f98",
+      "metallic": 0.4,
+      "smoothness": 0.45,
+      "roughness": 0.55,
+      "emission": 0.0,
+      "uv_center": [
+        0.4167,
+        0.5
+      ],
+      "faces": 30
+    },
+    {
+      "cell": 3,
+      "name": "iron_dark",
+      "baseColor": "#4d5058",
+      "metallic": 0.4,
+      "smoothness": 0.35,
+      "roughness": 0.65,
+      "emission": 0.0,
+      "uv_center": [
+        0.5833,
+        0.5
+      ],
+      "faces": 36
+    },
+    {
+      "cell": 4,
+      "name": "bone",
+      "baseColor": "#ddd2b2",
+      "metallic": 0.0,
+      "smoothness": 0.3,
+      "roughness": 0.7,
+      "emission": 0.0,
+      "uv_center": [
+        0.75,
+        0.5
+      ],
+      "faces": 12
+    },
+    {
+      "cell": 5,
+      "name": "black",
+      "baseColor": "#141212",
+      "metallic": 0.0,
+      "smoothness": 0.1,
+      "roughness": 0.9,
+      "emission": 0.0,
+      "uv_center": [
+        0.9167,
+        0.5
+      ],
+      "faces": 18
+    }
+  ]
+}
