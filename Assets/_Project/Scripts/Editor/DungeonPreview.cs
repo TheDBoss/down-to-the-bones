@@ -145,7 +145,7 @@ namespace Game.Editor
             int seed = i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int s) ? s : 42;
 
             var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
-            if (library == null) library = RoomPrefabBuilder.BuildAll();
+            if (library == null || Array.IndexOf(args, "-rebuild") >= 0) library = RoomPrefabBuilder.BuildAll();
             CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -158,8 +158,15 @@ namespace Game.Editor
             GameObject root = DungeonAssembler.Build(layout, library);
             var spawns = DungeonAssembler.Markers(root, MarkerKind.PlayerSpawn);
             Vector3 player = spawns[0].transform.position;
+            if (Array.IndexOf(args, "-combat") >= 0)
+            {
+                // Sala de Combate: jogador no meio, para ver o tamanho da sala e a altura das paredes.
+                PlacedRoom r = layout.Rooms[layout.IndexOf(RoomType.Combat)];
+                player = new Vector3((r.X + r.Template.Width / 2f) * RoomCatalog.CellSize, 0f, (r.Y + r.Template.Height * 0.35f) * RoomCatalog.CellSize);
+            }
             player.y = 0f;
 
+            bool styleH = Array.IndexOf(args, "-styleH") >= 0;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/_Project/Art/KayKit/KayKit_Skeletons_1.1_FREE/KayKit_Skeletons_1.1_FREE/characters/fbx/Skeleton_Warrior.fbx");
             var hero = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -173,6 +180,25 @@ namespace Game.Editor
             var other = (GameObject)PrefabUtility.InstantiatePrefab(model);
             other.transform.SetPositionAndRotation(player + new Vector3(5.5f, 0f, 3.5f), Quaternion.Euler(0f, 230f, 0f));
 
+            if (styleH)
+            {
+                // Estilo H: personagens próprios (mercenário e esqueleto), pedra própria, hachura e cor.
+                ReplaceModel(hero, "Assets/_Project/Art/Models/Characters/SK_Mercenary.fbx", "Assets/_Project/Art/Models/Characters/M_SK_Mercenary.mat");
+                ReplaceModel(other, "Assets/_Project/Art/Models/Characters/SK_SkeletonSoldier.fbx", "Assets/_Project/Art/Models/Characters/M_SK_SkeletonSoldier.mat");
+                torch.transform.localPosition = PlayerTorch.LocalOffset + new Vector3(0.3f, 0.7f, 0f); // acima da cabeça do mercenário (mais alto)
+                StyleHBuilder.ApplyToDungeon(root);
+                StyleHBuilder.ApplyMood();
+                StyleHBuilder.ApplyToCharacter(hero.transform.GetChild(hero.transform.childCount - 1).gameObject);
+                StyleHBuilder.ApplyToCharacter(other.transform.GetChild(other.transform.childCount - 1).gameObject);
+                var brute = AssetDatabase.LoadAssetAtPath<GameObject>(BossAssetBuilder.BrutePrefab);
+                if (brute != null)
+                {
+                    var b = (GameObject)PrefabUtility.InstantiatePrefab(brute);
+                    b.transform.SetPositionAndRotation(player + new Vector3(-4.5f, 0f, 5f), Quaternion.Euler(0f, 150f, 0f));
+                    StyleHBuilder.ApplyToCharacter(b, 0.025f);
+                }
+            }
+
             var camGo = new GameObject("Camera");
             var cam = camGo.AddComponent<Camera>();
             MoodBuilder.SetupCamera(cam);
@@ -183,7 +209,8 @@ namespace Game.Editor
 
             string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Docs", "img"));
             Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, "clima-camera.png");
+            int o = Array.IndexOf(args, "-out");
+            string path = Path.Combine(dir, o >= 0 && o + 1 < args.Length ? args[o + 1] : "clima-camera.png");
             Render(cam, path);
             Debug.Log($"[Captura] clima seed={seed} distancia={settings.Distance} fov={settings.FieldOfView} inclinacao={settings.Pitch} -> {path}");
         }
@@ -431,6 +458,20 @@ namespace Game.Editor
             cam.targetTexture = null;
             UnityEngine.Object.DestroyImmediate(rt);
             UnityEngine.Object.DestroyImmediate(tex);
+        }
+
+        /// <summary>Põe outro modelo como filho no lugar dos visuais (mantém luz e posição do objeto).</summary>
+        private static void ReplaceModel(GameObject go, string fbx, string mat)
+        {
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            var m = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            if (m == null) return;
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(m, go.transform);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            var material = AssetDatabase.LoadAssetAtPath<Material>(mat);
+            if (material != null)
+                foreach (Renderer r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = material;
         }
     }
 }
