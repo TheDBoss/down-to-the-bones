@@ -28,6 +28,19 @@ STYLES = {
     "D": "dark gothic fantasy concept art rendered as a 3D game, heavy chiaroscuro, deep black shadows, "
          "painterly brushwork, gritty textures, realistic proportions, desaturated with blood red and ember accents, "
          "mature, not cartoon, not chibi",
+    # Rodada 3 (referências do Luiz: horror sujo, ruína grandiosa e mangá sombrio). Descrevem traços, não obras.
+    # E: tinta pesada, hachura, quase monocromático
+    "E": "grim dark fantasy, heavy black ink linework and dense crosshatching rendered on 3D forms, "
+         "near-monochrome sepia and ash grey with dried blood red accents, brutal heavy armor, scarred and battered, "
+         "harsh contrast, mature, not cartoon, not chibi",
+    # F: horror sujo e cru, pintura áspera, ocre doente
+    "F": "bleak grotesque dark fantasy horror, crude rough oil paint texture, filthy rusted and rotten materials, "
+         "sickly ochre, mud brown and bruised purple palette, dim oppressive mood, unsettling, low fidelity but deliberate, "
+         "mature, not cartoon, not chibi",
+    # G: ruína grandiosa, melancólica, dourado apagado
+    "G": "melancholic dark fantasy of a fallen kingdom, painterly realism, ornate but decayed medieval craftsmanship, "
+         "faded gold, weathered stone grey and deep shadow, solemn epic mood, worn and ancient, "
+         "mature, not cartoon, not chibi",
 }
 STYLE = STYLES["A"] + ", " + ASSET
 # Luz neutra e sem sombra: a imagem vira malha e textura 3D, e a textura não pode ter luz embutida.
