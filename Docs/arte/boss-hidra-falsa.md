@@ -1,6 +1,7 @@
 # Ficha de arte: Hidra Falsa (chefe)
 
-Status: concept para aprovação. **Não modelar ainda.**
+Status: modelo base feito (2026-12-15), a partir da cena 1 aprovada pelo Luiz. Falta rig, animação e entrar no jogo.
+Modelo: `Assets/_Project/Art/Models/Bosses/SK_FalseHydra.fbx` (3.998 triângulos, textura 1024). Quatro cabeças, tudo numa malha só; para cortar cabeças no jogo, separar os pescoços no Blender antes do rig.
 Estilo: H (mistura aprovada em 2026-12-15). Formas e materiais da "ruína grandiosa" (pedra fria, dourado gasto) com traço de nanquim, hachura nas sombras e vermelho de sangue seco.
 
 ## Origem e referência
