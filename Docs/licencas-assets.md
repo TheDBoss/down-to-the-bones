@@ -16,7 +16,7 @@
 | SM_Chest_Dark (baú dark fantasy, 500 triângulos) | Concept FLUX.1 schnell, 3D TripoSG e textura Hunyuan3D 2.1 Paint, reduzido com Tools/Blender/bake_lowpoly.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 | SK_Mercenary (jogador, 3.972 triângulos) | Mesma pipeline do baú + rig por Tools/Blender/rig_humanoid.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 | SK_SkeletonSoldier (esqueleto inimigo, 2.490 triângulos) | Mesma pipeline do baú + rig por Tools/Blender/rig_humanoid.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
-| SK_FalseHydra (chefe Hidra Falsa, 4.000 triângulos, ainda sem rig) | Concept FLUX.1 schnell (estilo H), 3D TripoSG e textura Hunyuan3D 2.1 Paint, reduzido com Tools/Blender/bake_lowpoly.py. Ideia do monstro inspirada no homebrew "False Hydra" (Goblin Punch, 2014); forma e arte próprias | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
+| SK_FalseHydra_Brute e SK_FalseHydra_Seer (chefe duplo As Falsas Hidras, 4.000 triângulos cada, ainda sem rig) | Concept FLUX.1 schnell (estilo H), 3D TripoSG e textura Hunyuan3D 2.1 Paint, reduzido com Tools/Blender/bake_lowpoly.py. Ideia inspirada no homebrew "False Hydra" (Goblin Punch, 2014); forma e arte próprias | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 
 ## Ferramentas de IA (geração local, no PC do Luiz)
 
