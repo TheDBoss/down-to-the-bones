@@ -1,38 +1,44 @@
-# Ficha de arte: Hidra Falsa (chefe)
+# Ficha de arte: As Falsas Hidras (chefe duplo)
 
-Status: modelo base feito (2026-12-15). Versão escolhida pelo Luiz: "ninho de sanguessugas" (`Docs/img/hidra_concept.png`), corpo baixo coberto de pescoços enrolados de carne preta, caveiras brancas com capuz de carne, línguas vermelhas e braços de esqueleto embaixo. Falta rig, animação e entrar no jogo.
-Modelo: `Assets/_Project/Art/Models/Bosses/SK_FalseHydra.fbx` (~3.900 triângulos, textura 1024). Tudo numa malha só; para cortar cabeças no jogo, separar os pescoços no Blender antes do rig. Corpo preto some na masmorra escura: precisa de contorno ou luz de borda.
-Referências do Luiz (só características, sem copiar): miniatura da Comet Lord e uma ilustração assinada, ambas com direito autoral.
-Estilo: H (mistura aprovada em 2026-12-15). Formas e materiais da "ruína grandiosa" (pedra fria, dourado gasto) com traço de nanquim, hachura nas sombras e vermelho de sangue seco.
+Status (2026-12-15): os dois modelos base estão feitos e aprovados pelo Luiz. Falta rig, animação e entrar no jogo.
+Estilo: H (mistura aprovada em 2026-12-15). Formas e materiais da "ruína grandiosa" (pedra fria, dourado gasto) com traço de nanquim, hachura nas sombras e vermelho de sangue seco. O traço vem de um shader de contorno no Unity, que ainda falta.
 
-## Origem e referência
-- Monstro criado pela comunidade de D&D (não é do livro oficial). Vem do blog Goblin Punch, de Arnold K., post de setembro de 2014.
-- Referências usadas só para entender a ideia, sem copiar arte:
-  - [Resumo do conceito e da lore](https://dungeonmister.com/lore/monsters/aberrations/the-false-hydra-in-dnd/)
-  - [Desenho de fã no r/DnD](https://next-cms.climatetrace.org/dnd-art-sketch/false-hydra-drawing-i-made-art-r-dnd)
-- O que importa da ideia: um corpo enorme e pálido enterrado. Dele saem vários pescoços longos e finos, cada um com uma cabeça quase humana que sorri demais. As cabeças cantam, e quem ouve o canto esquece o monstro e as vítimas dele. A cada vítima, cresce uma cabeça nova.
-- Nossa versão é uma criação própria inspirada nessa ideia. Nome, forma final e regras são do Down to the Bones.
-
-## Leitura na câmera de cima
-- A silhueta é um anel de pescoços saindo do chão, com o corpo parecendo um monte de pele pálida no centro.
-- As cabeças precisam ser claras sobre a pedra escura e ter boca vermelha, para o jogador achar o alvo de cima.
-- O sorriso aberto e os olhos fechados são a assinatura. Vale exagerar.
-
-## Partes para modelar (quando aprovado)
-| Parte | Peças | Observação |
+## A dupla
+| | Bruta (`SK_FalseHydra_Brute`) | Vidente (`SK_FalseHydra_Seer`) |
 |---|---|---|
-| Corpo | 1 | Massa enterrada, só o topo aparece; a base se mistura com o entulho do chão |
-| Pescoço + cabeça | 1 malha, instanciada de 3 a 7 vezes | Mesma malha com escala e rotação diferentes. Cabeça nova aparece quando ele mata alguém |
-| Entulho e rachaduras | 1 decal + 2 pedras | Esconde a junção do corpo com o piso |
+| Concept | `Docs/img/hidra_concept_bruta.png` | `Docs/img/hidra_concept_vidente.png` |
+| Forma | Corpo gordo de larva, cabeça grande sorridente, 4 pescoços com cabeças, 4 patas curtas com garras | Coluna alta de carne listrada com cabeça de caveira, 6 pescoços finos com cabeças de bico, raízes e braços na base |
+| Altura no jogo | 3,0 m | 4,0 m |
+| Papel | Corpo a corpo: pula para esmagar e morde com a boca grande | Mágica e psiônica: fica parada e conjura |
+| Bocas menores | Mordem quem chega perto | Bicadas (as cabeças de baixo são bicos) |
 
-Orçamento: 4.000 triângulos no total (chefe, `Docs/desempenho.md`). Dividido assim: corpo 1.000, pescoço com cabeça 400 por instância até 7 (2.800), entulho 200. Se passar disso, justificar em `Docs/decisoes.md`.
+As duas são invocadas juntas: saem do chão no começo da luta.
+Modelos: `Assets/_Project/Art/Models/Bosses/`, 4.000 triângulos cada (limite de chefe, `Docs/desempenho.md`), textura 2048 com cor e mapa de normais assados do modelo gerado (`Tools/Blender/bake_lowpoly.py`).
 
-## Rig e animação (quando aprovado)
-- Cada pescoço tem uma cadeia de 6 a 8 ossos, com a cabeça na ponta. O corpo tem 1 osso de respiração.
-- Animações: emergir do chão, balançar parado (ondulação procedural nos pescoços), cantar (cabeças sobem e abrem a boca), bote (um pescoço avança), recuar ferido, cabeça cortada (o pescoço murcha) e morte (afunda no chão).
-- O balanço parado pode ser procedural no Unity (seno com fase diferente por pescoço), sem clipe.
+## Como animar
+Nenhuma das duas é humanoide, então não dá para reaproveitar as animações do KayKit. O plano é um esqueleto próprio para cada uma, feito no Blender por script, com poucos clipes e o resto procedural no Unity.
+
+**Esqueleto**
+- Cada pescoço é uma corrente de 5 a 7 ossos, terminando num osso da cabeça e num osso de mandíbula.
+- Bruta: raiz, quadril, barriga, peito, cabeça grande com mandíbula, 4 patas de 2 ossos.
+- Vidente: raiz, 3 ossos subindo a coluna, cabeça de caveira com mandíbula, 2 ou 3 ossos para as raízes e braços da base.
+- Os pesos seguem o mesmo método do `Tools/Blender/rig_humanoid.py` (distância até o osso, separando cada pescoço).
+
+**Procedural no Unity (sem clipe)**
+- Balanço parado dos pescoços: seno com fase diferente em cada osso da corrente.
+- Mirar: a cabeça que vai atacar gira para o alvo com um "look at" que passa pela corrente.
+- Bote: o pescoço se estica até o alvo e volta. É uma curva aplicada à corrente, a mesma para todas as cabeças.
+
+**Clipes curtos (feitos no Blender por script)**
+- As duas: surgir do chão, tomar dano, morrer (afundar).
+- Bruta: agachar, pular, cair esmagando (com tremor de câmera), mordida da boca grande.
+- Vidente: conjurar (pescoços sobem e as cabeças abrem a boca juntas), canto psiônico (tremor contínuo), canalizar.
 
 ## Ideias de jogo para o game-designer avaliar
-- O canto apaga do minimapa e da tela coisas ao redor, e silencia os nomes dos aliados enquanto dura.
-- Cortar cabeças é o objetivo; uma cabeça a mais por jogador morto.
-- Arena: cripta com um buraco no centro, de onde ele emerge.
+- O canto da Vidente apaga do minimapa e da tela coisas ao redor, e esconde os nomes dos aliados enquanto dura.
+- A Bruta marca o chão antes de cair (aviso vermelho, como as armadilhas).
+- Cortar cabeças enfraquece a dupla. Quando uma das duas morre, a outra fica mais agressiva.
+
+## Origem e referências
+- A ideia vem de um monstro criado pela comunidade de D&D, a "False Hydra", do blog Goblin Punch (Arnold K., 2014). Nome, forma final e regras são do Down to the Bones.
+- O Luiz mandou referências: uma miniatura da Comet Lord e uma ilustração assinada. As duas têm direito autoral, então delas só usamos as características, descritas em texto. Nenhuma imagem delas entrou no gerador.
