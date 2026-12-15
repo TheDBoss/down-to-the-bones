@@ -31,3 +31,7 @@ Thumbs.db
 # Solução gerada pela Unity
 *.slnx
 /Logs/
+
+# Saida temporaria das skills de Blender
+_work/
+__pycache__/
