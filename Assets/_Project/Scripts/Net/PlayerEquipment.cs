@@ -36,7 +36,21 @@ namespace Game.Net
         public IReadOnlyList<ItemStack> Bag => _bag;
         public IReadOnlyList<ItemStack> Pocket => _pocket;
         public int BagSlots => Equipped(EquipSlot.Bolsa).IsEmpty ? 0 : RarityRules.BagSlots(Equipped(EquipSlot.Bolsa).Rarity);
-        public int BackpackCapacity => Equipped(EquipSlot.Mochila).IsEmpty ? 4 : RarityRules.BackpackCapacity(Equipped(EquipSlot.Mochila).Rarity);
+        public Vector2Int BackpackGrid => GridRules.Backpack(!Equipped(EquipSlot.Mochila).IsEmpty, Equipped(EquipSlot.Mochila).Rarity);
+        public int BackpackCapacity => BackpackGrid.x * BackpackGrid.y;
+        public Vector2Int SizeOf(ItemStack s) => Def(s) is { } d ? d.GridSize : Vector2Int.one;
+        /// <summary>Casas ocupadas da mochila.</summary>
+        public int BackpackUsedCells
+        {
+            get
+            {
+                int n = 0;
+                foreach (ItemStack s in _backpack) { Vector2Int z = SizeOf(s); n += z.x * z.y; }
+                return n;
+            }
+        }
+        /// <summary>Cliente: o item caberia com o canto em (x, y)? (o servidor confere de novo).</summary>
+        public bool Fits(ItemStack item, int x, int y, int ignore = -1) => GridRules.Fits(_backpack, SizeOf, BackpackGrid, SizeOf(item), x, y, ignore);
         public int PocketSlots => Equipped(EquipSlot.BolsoMagico).IsEmpty ? 0 : RarityRules.PocketSlots(Equipped(EquipSlot.BolsoMagico).Rarity);
         public ItemDefinition Def(ItemStack s) => s.IsEmpty ? null : Catalog.Get(s.Def);
 
@@ -90,7 +104,7 @@ namespace Game.Net
             _loadout.Equipped[(int)EquipSlot.BolsoMagico] = c.Stack("bolso_magico", Rarity.Comum);
             _loadout.Bag[0] = c.Stack("pocao_vida", Rarity.Comum, 2);
             _loadout.Bag[1] = c.Stack("pergaminho_fogo", Rarity.Comum, 1);
-            _loadout.Backpack.Add(c.Stack("cajado", Rarity.Comum));
+            _loadout.PlaceInBackpack(c.Stack("cajado", Rarity.Comum));
             ServerApply();
         }
 
@@ -103,18 +117,46 @@ namespace Game.Net
             ServerEquip(backpackIndex);
         }
 
-        /// <summary>Cliente: tirar um equipamento para a mochila.</summary>
-        public void RequestUnequip(EquipSlot slot)
+        /// <summary>Cliente: tirar um equipamento para a mochila (na casa x,y; -1 = primeira livre).</summary>
+        public void RequestUnequip(EquipSlot slot, int x = -1, int y = -1)
         {
             if (!IsOwner || !Throttle()) return;
-            ServerUnequip((byte)slot);
+            ServerUnequip((byte)slot, (sbyte)x, (sbyte)y);
         }
 
-        /// <summary>Cliente: tirar um consumível da bolsa para a mochila.</summary>
-        public void RequestUnbag(int bagIndex)
+        /// <summary>Cliente: tirar um consumível da bolsa para a mochila (na casa x,y; -1 = primeira livre).</summary>
+        public void RequestUnbag(int bagIndex, int x = -1, int y = -1)
         {
             if (!IsOwner || !Throttle()) return;
-            ServerUnbag(bagIndex);
+            ServerUnbag(bagIndex, (sbyte)x, (sbyte)y);
+        }
+
+        /// <summary>Cliente: mover um item dentro da grade da mochila.</summary>
+        public void RequestMove(int backpackIndex, int x, int y)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerMove(backpackIndex, (sbyte)x, (sbyte)y);
+        }
+
+        /// <summary>Cliente: consumível da mochila para um espaço da bolsa (1–5).</summary>
+        public void RequestToBag(int backpackIndex, int bagIndex)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerToBag(backpackIndex, bagIndex);
+        }
+
+        /// <summary>Cliente: item da mochila para o bolso mágico.</summary>
+        public void RequestToPocket(int backpackIndex)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerToPocket(backpackIndex);
+        }
+
+        /// <summary>Cliente: item do bolso mágico para a mochila (na casa x,y; -1 = primeira livre).</summary>
+        public void RequestFromPocket(int pocketIndex, int x = -1, int y = -1)
+        {
+            if (!IsOwner || !Throttle()) return;
+            ServerFromPocket(pocketIndex, (sbyte)x, (sbyte)y);
         }
 
         /// <summary>Cliente: largar um item da mochila no chão (vira contêiner).</summary>
@@ -146,10 +188,10 @@ namespace Game.Net
         }
 
         [ServerRpc]
-        private void ServerUnequip(byte slot)
+        private void ServerUnequip(byte slot, sbyte x, sbyte y)
         {
             if (!CanChange() || slot >= Loadout.SlotCount) return;
-            if (!_loadout.Unequip((EquipSlot)slot, out string error))
+            if (!_loadout.Unequip((EquipSlot)slot, out string error, x, y))
             {
                 Notice($"Não deu para tirar: {error}");
                 return;
@@ -160,15 +202,46 @@ namespace Game.Net
         }
 
         [ServerRpc]
-        private void ServerUnbag(int bagIndex)
+        private void ServerUnbag(int bagIndex, sbyte x, sbyte y)
         {
             if (!CanChange()) return;
-            if (!_loadout.UnequipBag(bagIndex, out string error))
+            if (!_loadout.UnequipBag(bagIndex, out string error, x, y))
             {
                 Notice($"Não deu: {error}");
                 return;
             }
             ServerApply();
+        }
+
+        [ServerRpc]
+        private void ServerMove(int backpackIndex, sbyte x, sbyte y)
+        {
+            if (!CanChange()) return;
+            if (_loadout.MoveInBackpack(backpackIndex, x, y, out _)) ServerApply();
+        }
+
+        [ServerRpc]
+        private void ServerToBag(int backpackIndex, int bagIndex)
+        {
+            if (!CanChange()) return;
+            if (!_loadout.BackpackToBag(backpackIndex, bagIndex, out string error)) Notice($"Não deu: {error}");
+            else ServerApply();
+        }
+
+        [ServerRpc]
+        private void ServerToPocket(int backpackIndex)
+        {
+            if (!CanChange()) return;
+            if (!_loadout.BackpackToPocket(backpackIndex, out string error)) Notice($"Não deu: {error}");
+            else ServerApply();
+        }
+
+        [ServerRpc]
+        private void ServerFromPocket(int pocketIndex, sbyte x, sbyte y)
+        {
+            if (!CanChange()) return;
+            if (!_loadout.PocketToBackpack(pocketIndex, out string error, x, y)) Notice($"Não deu: {error}");
+            else ServerApply();
         }
 
         [ServerRpc]
@@ -202,9 +275,9 @@ namespace Game.Net
 
         /// <summary>Guarda um item achado (consumível vai para a bolsa se couber). False se não coube.</summary>
         [Server]
-        public bool ServerAddFound(ItemStack item)
+        public bool ServerAddFound(ItemStack item, int x = -1, int y = -1)
         {
-            if (_loadout == null || !_loadout.AddFound(item)) return false;
+            if (_loadout == null || !_loadout.AddFound(item, x, y)) return false;
             ServerApply();
             return true;
         }
@@ -278,7 +351,7 @@ namespace Game.Net
         private void Log(string what)
         {
             ItemStack w = _loadout.Get(EquipSlot.Arma), a = _loadout.Get(EquipSlot.Armadura);
-            Debug.Log($"[Item] {what} jogador={OwnerId} arma={Catalog.Describe(w)} armadura={Catalog.Describe(a)} mochila={_loadout.Backpack.Count}");
+            Debug.Log($"[Item] {what} jogador={OwnerId} arma={Catalog.Describe(w)} armadura={Catalog.Describe(a)} mochila={_loadout.BackpackUsedCells}/{_loadout.BackpackCapacity}");
             TelemetryLog.Write("equip_change", "jogador", OwnerId, "acao", what, "arma", Catalog.Describe(w), "armadura", Catalog.Describe(a));
         }
     }

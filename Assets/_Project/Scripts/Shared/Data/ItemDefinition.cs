@@ -16,6 +16,13 @@ namespace Game.Shared
         public ItemKind Kind;
         [TextArea] public string Description = "";
 
+        [Header("Grade da mochila")]
+        [Tooltip("Largura e altura na grade (0 = tamanho padrão do tipo, ver GridRules).")] public byte GridW;
+        public byte GridH;
+
+        /// <summary>Quantas casas o item ocupa na grade (largura x altura).</summary>
+        public Vector2Int GridSize => GridW > 0 && GridH > 0 ? new Vector2Int(GridW, GridH) : GridRules.Size(Kind);
+
         [Header("Arma")]
         public Weapon Weapon;
 

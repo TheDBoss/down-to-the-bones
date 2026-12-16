@@ -168,11 +168,14 @@ namespace Game.Net
             if (RunDirector.Instance != null) RunDirector.Instance.ServerInteract(this);
         }
 
-        /// <summary>Pegar um item revelado do contêiner (index) ou todos os revelados (-1).</summary>
-        public void RequestTake(LootDrop drop, int index)
+        /// <summary>
+        /// Pegar um item revelado do contêiner (index) ou todos os revelados (-1). Com (x, y) o item vai para essa
+        /// casa da mochila, se couber (arrastar e soltar); senão para a primeira livre.
+        /// </summary>
+        public void RequestTake(LootDrop drop, int index, int x = -1, int y = -1)
         {
             if (!IsOwner || drop == null) return;
-            ServerTakeLoot(drop, index);
+            ServerTakeLoot(drop, index, (sbyte)x, (sbyte)y);
         }
 
         /// <summary>Fechar a janela de saque (a revelação para; continua de onde parou ao reabrir).</summary>
@@ -183,9 +186,9 @@ namespace Game.Net
         }
 
         [ServerRpc]
-        private void ServerTakeLoot(LootDrop drop, int index)
+        private void ServerTakeLoot(LootDrop drop, int index, sbyte x, sbyte y)
         {
-            if (RunDirector.Instance != null) RunDirector.Instance.ServerTake(this, drop, index);
+            if (RunDirector.Instance != null) RunDirector.Instance.ServerTake(this, drop, index, x, y);
         }
 
         [ServerRpc]

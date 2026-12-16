@@ -107,35 +107,77 @@ namespace Game.Client
             _audio.PlayOneShot(_revealClips[(int)entry.Rarity], 0.6f);
         }
 
-        // ---------- Desenho (estilo Nanquim) ----------
+        // ---------- Desenho (estilo Nanquim) e arrastar ----------
 
         private static readonly string[] SlotNames = { "Arma", "Armadura", "Botas", "Relíquia", "Bolsa", "Mochila", "Bolso mágico" };
         private static readonly string[] SlotKeys = { "Esq", "Q", "Espaço", "E", "1-5", null, null };
 
         private const float SheetGap = 36f;
+        private const float Pitch = 64f;     // tamanho de uma casa da grade
+        private const int LootColumns = 5;
+        private const float DragStart = 6f;  // pixels até virar arrasto
+
+        private enum Src : byte { None, Backpack, Equip, Bag, Pocket, Loot }
+
+        private struct Hit
+        {
+            public Rect Rect;
+            public Src Src;
+            public int Index;
+        }
+
+        private readonly List<Hit> _hits = new();
+        private readonly Rect[] _equipRects = new Rect[Loadout.SlotCount];
+        private readonly Rect[] _bagRects = new Rect[Loadout.MaxBagSlots];
+        private Rect _pocketRect, _gridRect, _lootRect, _equipSheet, _packSheet;
+        private Vector2Int _grid;
+        private readonly List<Vector2Int> _lootSizes = new();
+        private readonly List<Vector2Int> _lootPos = new();
+
+        // Arrasto: botão apertado num item (pendente) e, passado DragStart, arrastando.
+        private Src _pressSrc;
+        private int _pressIndex;
+        private Vector2 _pressAt;
+        private Vector2 _grab;          // posição do mouse dentro do item, no clique
+        private bool _dragging;
+        private Src _selSrc;
+        private int _selIndex = -1;
 
         private void OnGUI()
         {
             PlayerEquipment eq = PlayerEquipment.Local;
-            if (eq == null || (!_open && _loot == null)) return;
+            if (eq == null || (!_open && _loot == null))
+            {
+                _pressSrc = Src.None;
+                _dragging = false;
+                return;
+            }
             GUI.depth = -20; // na frente de tudo: HUD, nomes e números de dano
             InkUi.Begin();
             _hasHover = false;
+            _hits.Clear();
 
             InkUi.Fill(new Rect(0f, 0f, InkUi.W, InkUi.H), new Color(0f, 0f, 0f, 0.5f));
             float total = 400f + SheetGap + 460f + (_loot != null ? SheetGap + 400f : 0f);
             float x = Mathf.Max(20f, (InkUi.W - total) / 2f);
-            float y = Mathf.Max(30f, (InkUi.H - 720f) / 2f - 20f);
+            float y = Mathf.Max(60f, (InkUi.H - 720f) / 2f - 10f);
 
-            DrawEquipment(eq, new Rect(x, y, 400f, 720f));
-            Rect detail = DrawBackpack(eq, new Rect(x + 400f + SheetGap, y + 16f, 460f, 720f));
+            _equipSheet = new Rect(x, y, 400f, 720f);
+            _packSheet = new Rect(x + 400f + SheetGap, y + 16f, 460f, 720f);
+            DrawEquipment(eq, _equipSheet);
+            Rect detail = DrawBackpack(eq, _packSheet);
+            _lootRect = default;
             if (_loot != null) DrawLoot(eq, x + 400f + SheetGap + 460f + SheetGap, y + 32f);
+            if (!_hasHover && _selIndex >= 0) HoverSelected(eq);
             DrawDetail(eq, detail);
 
             // Dicas acima das folhas: embaixo ficariam por cima da barra de habilidades.
             InkUi.Text(new Rect(x, y - 40f, InkUi.W - 2f * x, 26f),
-                "<b>Tab</b> fechar     <b>Clique</b> equipa ou tira     <b>Shift+clique</b> larga     <b>Clique no saque</b> pega",
+                "<b>Arrastar</b> move, equipa ou larga fora     <b>Shift+clique</b> passa rápido     <b>Tab</b> fecha",
                 InkUi.BodyS, InkUi.Bone, null, true);
+
+            if (_dragging) DrawDragGhost(eq);
+            HandleMouse(eq);
             InkUi.End();
         }
 
@@ -147,6 +189,8 @@ namespace Game.Client
             InkUi.Fill(new Rect(r.x + 24f, r.y + 58f, r.width - 48f, 2f), InkUi.Ink);
         }
 
+        private bool IsDragged(Src src, int index) => _dragging && _pressSrc == src && _pressIndex == index;
+
         private void DrawEquipment(PlayerEquipment eq, Rect sheet)
         {
             Sheet(sheet, "Equipamento");
@@ -156,7 +200,9 @@ namespace Game.Client
                 ItemStack s = eq.Equipped((EquipSlot)i);
                 ItemDefinition def = eq.Def(s);
                 var cell = new Rect(sheet.x + 28f, y, 60f, 60f);
-                if (Cell(cell, s, def, false, false) && !s.IsEmpty) eq.RequestUnequip((EquipSlot)i);
+                _equipRects[i] = new Rect(sheet.x + 14f, y - 6f, sheet.width - 28f, 74f);
+                if (_dragging && DropTargetIsEquip(i)) InkUi.Hatch(_equipRects[i], new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.1f));
+                ItemCell(cell, s, def, Src.Equip, i);
                 float tx = cell.xMax + 18f, tw = sheet.xMax - 26f - tx;
                 InkUi.Text(new Rect(tx, y, tw, 18f), SlotNames[i], InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
                 // Tecla ao lado do nome do espaço (no canto do quadrado ela cobria o nome).
@@ -177,52 +223,56 @@ namespace Game.Client
         /// <summary>Folha da mochila: grade, bolsa 1–5, bolso mágico e recursos. Devolve onde vai o detalhe do item.</summary>
         private Rect DrawBackpack(PlayerEquipment eq, Rect sheet)
         {
-            int cap = eq.BackpackCapacity;
-            Sheet(sheet, "Mochila", $"{eq.Backpack.Count} / {cap}");
-            float x0 = sheet.x + 26f, y = sheet.y + 78f;
-            const float cell = 72f, gap = 12f;
-            int rows = Mathf.Max(1, Mathf.CeilToInt(cap / 5f));
-            for (int i = 0; i < rows * 5; i++)
-            {
-                var r = new Rect(x0 + (i % 5) * (cell + gap), y + (i / 5) * (cell + gap), cell, cell);
-                if (i >= cap)
-                {
-                    InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.18f));
-                    continue;
-                }
-                ItemStack s = i < eq.Backpack.Count ? eq.Backpack[i] : ItemStack.Empty;
-                if (!Cell(r, s, eq.Def(s), false, true) || s.IsEmpty) continue;
-                bool shift = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
-                if (shift) eq.RequestDrop(i);
-                else eq.RequestEquip(i);
-            }
-            y += rows * (cell + gap) + 8f;
+            _grid = eq.BackpackGrid;
+            Sheet(sheet, "Mochila", $"{eq.BackpackUsedCells} / {_grid.x * _grid.y}");
+            float x0 = sheet.x + (sheet.width - _grid.x * Pitch) / 2f, y = sheet.y + 76f;
+            _gridRect = new Rect(x0, y, _grid.x * Pitch, _grid.y * Pitch);
 
-            InkUi.Text(new Rect(x0, y, 300f, 22f), "Bolsa · teclas 1 a 5", InkUi.CapsS, InkUi.Ink);
+            // Casas vazias: papel claro com linhas finas de tinta.
+            InkUi.Fill(_gridRect, new Color(1f, 0.98f, 0.92f, 0.22f));
+            for (int gx = 0; gx <= _grid.x; gx++) InkUi.Fill(new Rect(x0 + gx * Pitch - 0.5f, y, 1f, _gridRect.height), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
+            for (int gy = 0; gy <= _grid.y; gy++) InkUi.Fill(new Rect(x0, y + gy * Pitch - 0.5f, _gridRect.width, 1f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
+            InkUi.Frame(new Rect(x0 - 2f, y - 2f, _gridRect.width + 4f, _gridRect.height + 4f), InkUi.Ink, 2f);
+
+            for (int i = 0; i < eq.Backpack.Count; i++)
+            {
+                ItemStack s = eq.Backpack[i];
+                Vector2Int z = eq.SizeOf(s);
+                var r = new Rect(x0 + s.X * Pitch + 3f, y + s.Y * Pitch + 3f, z.x * Pitch - 6f, z.y * Pitch - 6f);
+                ItemCell(r, s, eq.Def(s), Src.Backpack, i);
+            }
+            if (_dragging) DrawGridPreview(eq);
+            y += _gridRect.height + 18f;
+
+            InkUi.Text(new Rect(sheet.x + 26f, y, 300f, 22f), "Bolsa · teclas 1 a 5", InkUi.CapsS, InkUi.Ink);
             y += 26f;
             for (int i = 0; i < Loadout.MaxBagSlots; i++)
             {
-                var r = new Rect(x0 + i * 64f, y, 56f, 56f);
+                var r = new Rect(sheet.x + 26f + i * 64f, y, 56f, 56f);
+                _bagRects[i] = i < eq.BagSlots ? r : default;
                 if (i >= eq.BagSlots)
                 {
                     InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
                     continue;
                 }
+                if (_dragging && r.Contains(Event.current.mousePosition)) InkUi.Frame(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), InkUi.Ink, 1f);
                 ItemStack s = i < eq.Bag.Count ? eq.Bag[i] : ItemStack.Empty;
-                if (Cell(r, s, eq.Def(s), false, true) && !s.IsEmpty) eq.RequestUnbag(i);
+                ItemCell(r, s, eq.Def(s), Src.Bag, i);
             }
             y += 66f;
 
-            InkUi.Text(new Rect(x0, y, 140f, 22f), "Bolso mágico", InkUi.CapsS, InkUi.Ink);
-            InkUi.Text(new Rect(x0 + 130f, y, 200f, 22f), "· salvo na morte", InkUi.ItalicS, InkUi.Ink);
+            InkUi.Text(new Rect(sheet.x + 26f, y, 140f, 22f), "Bolso mágico", InkUi.CapsS, InkUi.Ink);
+            InkUi.Text(new Rect(sheet.x + 150f, y, 200f, 22f), "· salvo na morte", InkUi.ItalicS, InkUi.Ink);
             y += 26f;
-            if (eq.PocketSlots == 0) InkUi.Text(new Rect(x0, y, 300f, 24f), "sem bolso equipado", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
+            _pocketRect = eq.PocketSlots > 0 ? new Rect(sheet.x + 20f, y - 4f, eq.PocketSlots * 72f + 4f, 72f) : default;
+            if (eq.PocketSlots == 0) InkUi.Text(new Rect(sheet.x + 26f, y, 300f, 24f), "sem bolso equipado", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
+            if (_dragging && _pocketRect.Contains(Event.current.mousePosition)) InkUi.Hatch(_pocketRect, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.12f));
             for (int i = 0; i < eq.PocketSlots; i++)
             {
-                var r = new Rect(x0 + i * 72f, y, 64f, 64f);
+                var r = new Rect(sheet.x + 26f + i * 72f, y, 64f, 64f);
                 ItemStack s = i < eq.Pocket.Count ? eq.Pocket[i] : ItemStack.Empty;
                 InkUi.Frame(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), InkUi.Ink, 1f);
-                Cell(r, s, eq.Def(s), false, false);
+                ItemCell(r, s, eq.Def(s), Src.Pocket, i);
             }
             y += 76f;
 
@@ -230,12 +280,12 @@ namespace Game.Client
             if (run != null)
             {
                 int[] c = run.Counts();
-                InkUi.Text(new Rect(x0, y, sheet.width - 52f, 24f),
+                InkUi.Text(new Rect(sheet.x + 26f, y, sheet.width - 52f, 24f),
                     $"Ouro {c[0]}  ·  Osso {c[1]}  ·  Ferro {c[2]}  ·  Cristal {c[3]}{(c[4] > 0 ? "  ·  Chave" : "")}", InkUi.BodyS, InkUi.Ink);
                 y += 28f;
             }
             InkUi.Fill(new Rect(sheet.x + 24f, y + 4f, sheet.width - 48f, 1.5f), InkUi.Ink);
-            return new Rect(x0, y + 14f, sheet.width - 52f, sheet.yMax - y - 30f);
+            return new Rect(sheet.x + 26f, y + 14f, sheet.width - 52f, sheet.yMax - y - 30f);
         }
 
         private void DrawDetail(PlayerEquipment eq, Rect r)
@@ -250,13 +300,14 @@ namespace Game.Client
             {
                 name = $"{LootSettings.Name((ItemId)_hoverEntry.Resource)} ×{_hoverEntry.Amount}";
                 kind = "Recurso";
-                desc = "Vale ouro na extração.";
+                desc = "Vale ouro na extração. Não ocupa a grade.";
             }
             else
             {
                 ItemDefinition def = eq.Def(_hoverEntry.Item);
+                Vector2Int z = eq.SizeOf(_hoverEntry.Item);
                 name = def != null ? def.DisplayName : "?";
-                kind = $"×{RarityRules.Multiplier(_hoverEntry.Item.Rarity):F2} de poder";
+                kind = $"{z.x}x{z.y} casas  ·  ×{RarityRules.Multiplier(_hoverEntry.Item.Rarity):F2} de poder";
                 desc = def != null ? def.Description : "";
             }
             Rarity rar = _hoverEntry.Rarity;
@@ -266,13 +317,29 @@ namespace Game.Client
             InkUi.Text(new Rect(r.x, r.y + 52f, r.width, r.height - 52f), desc, InkUi.Wrap, InkUi.Ink);
         }
 
+        /// <summary>
+        /// Contêiner em grade (5 colunas): os itens ficam na ordem que o servidor revelou, cada um na primeira casa
+        /// livre com o seu tamanho; os que faltam revelar ocupam 1 casa com "?". Pego = casa vazia (não mexe nos outros).
+        /// </summary>
         private void DrawLoot(PlayerEquipment eq, float x, float y)
         {
             int total = _loot.Total;
-            bool list = total <= 8;
-            int gridRows = Mathf.CeilToInt(Mathf.Max(1, total) / 4f);
-            float h = 110f + (list ? total * 66f : gridRows * 84f) + 78f;
+            _lootSizes.Clear();
+            for (int i = 0; i < total; i++)
+            {
+                if (i < _loot.RevealedCount)
+                {
+                    LootEntry e = _loot.Revealed[i];
+                    _lootSizes.Add(e.IsResource ? Vector2Int.one : eq.SizeOf(e.Item));
+                }
+                else _lootSizes.Add(Vector2Int.one);
+            }
+            int rows = Mathf.Max(1, GridRules.Pack(_lootSizes, LootColumns, _lootPos));
+
+            float gridW = LootColumns * Pitch;
+            float h = 104f + rows * Pitch + 86f;
             var sheet = new Rect(x, y, 400f, h);
+            _lootRect = sheet;
             string label = string.IsNullOrEmpty(_loot.Label) ? "Contêiner" : _loot.Label;
             Sheet(sheet, char.ToUpper(label[0]) + label.Substring(1));
             string state = _loot.IsRevealing ? "Saqueando… você está exposto" :
@@ -280,52 +347,35 @@ namespace Game.Client
             InkUi.Text(new Rect(sheet.x + 26f, sheet.y + 64f, 300f, 24f), state, InkUi.ItalicS, _loot.IsRevealing ? InkUi.Blood : InkUi.Ink);
             InkUi.Text(new Rect(sheet.x + 26f, sheet.y + 64f, sheet.width - 52f, 24f), $"{_loot.RevealedCount} / {total}", InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
 
+            float gx = sheet.x + (sheet.width - gridW) / 2f, gy = sheet.y + 98f;
+            var gridRect = new Rect(gx, gy, gridW, rows * Pitch);
+            InkUi.Fill(gridRect, new Color(1f, 0.98f, 0.92f, 0.22f));
+            for (int c = 0; c <= LootColumns; c++) InkUi.Fill(new Rect(gx + c * Pitch - 0.5f, gy, 1f, gridRect.height), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
+            for (int r0 = 0; r0 <= rows; r0++) InkUi.Fill(new Rect(gx, gy + r0 * Pitch - 0.5f, gridW, 1f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
+            InkUi.Frame(new Rect(gx - 2f, gy - 2f, gridW + 4f, gridRect.height + 4f), InkUi.Ink, 2f);
+
             uint tick = InstanceFinder.TimeManager != null ? InstanceFinder.TimeManager.Tick : 0;
-            float cy = sheet.y + 100f;
             for (int i = 0; i < total; i++)
             {
-                Rect r = list ? new Rect(sheet.x + 26f, cy + i * 66f, 58f, 58f)
-                              : new Rect(sheet.x + 26f + (i % 4) * 88f, cy + (i / 4) * 84f, 72f, 72f);
-                Rect text = new Rect(r.xMax + 16f, r.y, sheet.xMax - 26f - r.xMax - 16f, r.height);
+                Vector2Int p = _lootPos[i], z = _lootSizes[i];
+                var r = new Rect(gx + p.x * Pitch + 3f, gy + p.y * Pitch + 3f, Mathf.Min(z.x, LootColumns) * Pitch - 6f, z.y * Pitch - 6f);
                 if (i < _loot.RevealedCount)
                 {
                     LootEntry e = _loot.Revealed[i];
-                    if (e.Taken)
-                    {
-                        InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.2f));
-                        if (list) InkUi.Text(text, "pego", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f));
-                        continue;
-                    }
-                    bool fresh = i >= _shownRevealed;
-                    bool clicked = EntryCell(r, eq, e, fresh, !list);
-                    if (list)
-                    {
-                        string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : eq.Def(e.Item)?.DisplayName ?? "?";
-                        if (e.Amount > 1) name += $" ×{e.Amount}";
-                        InkUi.Text(new Rect(text.x, text.y + 6f, text.width, 26f), name, InkUi.Body, InkUi.Ink);
-                        InkUi.Text(new Rect(text.x, text.y + 32f, text.width, 20f), RarityRules.Name(e.Rarity), InkUi.ItalicS, InkUi.RarityInk(e.Rarity));
-                        if (GUI.Button(text, GUIContent.none, GUIStyle.none)) clicked = true;
-                    }
-                    if (clicked) PlayerRun.Local?.RequestTake(_loot, i);
+                    if (e.Taken) continue;
+                    if (IsDragged(Src.Loot, i)) { InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.35f), 1f); continue; }
+                    string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : eq.Def(e.Item) is { } d ? d.DisplayName : "?";
+                    if (DrawCellBody(r, e.Rarity, name, e.Amount, i >= _shownRevealed, true)) Hover(e);
+                    _hits.Add(new Hit { Rect = r, Src = Src.Loot, Index = i });
                 }
                 else if (i == _loot.RevealedCount && _loot.IsRevealing)
                 {
-                    float progress = _loot.RevealProgress(tick);
-                    SpinCell(r, progress, i);
-                    if (list)
-                    {
-                        InkUi.Text(new Rect(text.x, text.y + 6f, text.width, 24f), "Revelando…", InkUi.Italic, InkUi.Ink);
-                        var bar = new Rect(text.x, text.y + 36f, text.width, 10f);
-                        InkUi.Frame(bar, InkUi.Ink, 1f);
-                        InkUi.Fill(new Rect(bar.x + 2f, bar.y + 2f, (bar.width - 4f) * progress, bar.height - 4f), InkUi.Blood);
-                        InkUi.Hatch(new Rect(bar.x + 2f, bar.y + 2f, (bar.width - 4f) * progress, bar.height - 4f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f));
-                    }
+                    SpinCell(r, _loot.RevealProgress(tick), i);
                 }
                 else
                 {
                     InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.3f));
-                    InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f), 1f);
-                    if (list) InkUi.Text(text, "?", InkUi.Title, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.45f));
+                    InkUi.Text(r, "?", InkUi.Title, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.45f), TextAnchor.MiddleCenter);
                 }
             }
             if (Event.current.type == EventType.Repaint) _shownRevealed = Mathf.Max(_shownRevealed, _loot.RevealedCount - 1);
@@ -350,46 +400,36 @@ namespace Game.Client
             InkUi.Text(r, "?", InkUi.Title, c, TextAnchor.MiddleCenter);
         }
 
-        private bool EntryCell(Rect r, PlayerEquipment eq, LootEntry e, bool fresh, bool showName)
-        {
-            if (e.IsResource)
-            {
-                string name = showName ? LootSettings.Name((ItemId)e.Resource) : null;
-                bool hover = DrawCellBody(r, e.Rarity, name, e.Amount, fresh, true);
-                if (hover) Hover(e);
-                return GUI.Button(r, GUIContent.none, GUIStyle.none);
-            }
-            ItemDefinition def = eq.Def(e.Item);
-            bool h = DrawCellBody(r, e.Item.Rarity, showName ? def?.DisplayName ?? "?" : null, e.Item.Count, fresh, true);
-            if (h) Hover(e);
-            return GUI.Button(r, GUIContent.none, GUIStyle.none);
-        }
-
-        /// <summary>Espaço de item: papel claro, moldura da raridade em tinta, nome dentro. Devolve true no clique.</summary>
-        private bool Cell(Rect r, ItemStack s, ItemDefinition def, bool fresh, bool hoverable)
+        /// <summary>Desenha um item (ou espaço vazio) e registra onde ele está para o clique e o arrasto.</summary>
+        private void ItemCell(Rect r, ItemStack s, ItemDefinition def, Src src, int index)
         {
             if (s.IsEmpty)
             {
-                InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.3f), 1f);
-                return false;
+                if (src != Src.Backpack) InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.3f), 1f);
+                return;
             }
-            bool hover = DrawCellBody(r, s.Rarity, def != null ? def.DisplayName : "?", s.Count, fresh, hoverable);
-            if (hover) Hover(LootEntry.OfItem(s));
-            return GUI.Button(r, GUIContent.none, GUIStyle.none);
+            if (IsDragged(src, index))
+            {
+                InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.35f), 1f);
+                return;
+            }
+            bool selected = _selSrc == src && _selIndex == index;
+            if (DrawCellBody(r, s.Rarity, def != null ? def.DisplayName : "?", s.Count, false, true, selected)) Hover(LootEntry.OfItem(s));
+            _hits.Add(new Hit { Rect = r, Src = src, Index = index });
         }
 
-        private static bool DrawCellBody(Rect r, Rarity rarity, string name, int count, bool fresh, bool hoverable)
+        private static bool DrawCellBody(Rect r, Rarity rarity, string name, int count, bool fresh, bool hoverable, bool selected = false)
         {
             bool hover = r.Contains(Event.current.mousePosition);
-            InkUi.Fill(r, new Color(1f, 0.98f, 0.92f, 0.3f));
-            if (hover && hoverable) InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.12f));
+            InkUi.Fill(r, new Color(1f, 0.98f, 0.92f, 0.45f));
+            if ((hover && hoverable) || selected) InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, selected ? 0.18f : 0.12f));
             if (fresh)
             {
                 float glow = 0.5f + 0.5f * Mathf.Sin(Time.time * 12f);
                 Color light = InkUi.RarityLight(rarity);
                 InkUi.Frame(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), new Color(light.r, light.g, light.b, glow), 3f);
             }
-            InkUi.Frame(r, InkUi.RarityInk(rarity), hover ? 3f : 2.6f);
+            InkUi.Frame(r, InkUi.RarityInk(rarity), hover || selected ? 3f : 2.6f);
             if (name != null) InkUi.Text(new Rect(r.x + 4f, r.y + 3f, r.width - 8f, r.height - 8f), name, InkUi.Small, InkUi.Ink);
             if (count > 1) InkUi.Text(new Rect(r.x, r.yMax - 18f, r.width - 4f, 16f), $"{count}", InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
             return hover;
@@ -399,6 +439,184 @@ namespace Game.Client
         {
             _hasHover = true;
             _hoverEntry = e;
+        }
+
+        private void HoverSelected(PlayerEquipment eq)
+        {
+            if (TryGetItem(eq, _selSrc, _selIndex, out LootEntry e)) Hover(e);
+            else _selIndex = -1;
+        }
+
+        // ---------- Mouse: clique, Shift+clique e arrastar ----------
+
+        private bool TryGetItem(PlayerEquipment eq, Src src, int index, out LootEntry entry)
+        {
+            entry = default;
+            ItemStack s = ItemStack.Empty;
+            switch (src)
+            {
+                case Src.Backpack: if (index >= 0 && index < eq.Backpack.Count) s = eq.Backpack[index]; break;
+                case Src.Equip: if (index >= 0 && index < Loadout.SlotCount) s = eq.Equipped((EquipSlot)index); break;
+                case Src.Bag: if (index >= 0 && index < eq.Bag.Count) s = eq.Bag[index]; break;
+                case Src.Pocket: if (index >= 0 && index < eq.Pocket.Count) s = eq.Pocket[index]; break;
+                case Src.Loot:
+                    if (_loot == null || index < 0 || index >= _loot.RevealedCount || _loot.Revealed[index].Taken) return false;
+                    entry = _loot.Revealed[index];
+                    return true;
+            }
+            if (s.IsEmpty) return false;
+            entry = LootEntry.OfItem(s);
+            return true;
+        }
+
+        private Vector2Int DraggedSize(PlayerEquipment eq)
+        {
+            if (!TryGetItem(eq, _pressSrc, _pressIndex, out LootEntry e)) return Vector2Int.one;
+            return e.IsResource ? Vector2Int.one : eq.SizeOf(e.Item);
+        }
+
+        /// <summary>Casa da mochila onde cairia o canto do item arrastado (pode ser fora da grade).</summary>
+        private Vector2Int DropCell()
+        {
+            Vector2 topLeft = Event.current.mousePosition - _grab - _gridRect.position;
+            return new Vector2Int(Mathf.RoundToInt(topLeft.x / Pitch), Mathf.RoundToInt(topLeft.y / Pitch));
+        }
+
+        private bool OverGrid(PlayerEquipment eq)
+        {
+            Vector2Int c = DropCell(), z = DraggedSize(eq);
+            var r = new Rect(_gridRect.x + c.x * Pitch, _gridRect.y + c.y * Pitch, z.x * Pitch, z.y * Pitch);
+            return _gridRect.Overlaps(r) && _gridRect.Contains(Event.current.mousePosition);
+        }
+
+        private bool DropTargetIsEquip(int slot) => _equipRects[slot].Contains(Event.current.mousePosition);
+
+        /// <summary>Sombra na grade mostrando onde o item vai cair: tinta se cabe, sangue se não cabe.</summary>
+        private void DrawGridPreview(PlayerEquipment eq)
+        {
+            if (!OverGrid(eq) || !TryGetItem(eq, _pressSrc, _pressIndex, out LootEntry e)) return;
+            if (e.IsResource) return;
+            Vector2Int c = DropCell(), z = eq.SizeOf(e.Item);
+            bool fits = eq.Fits(e.Item, c.x, c.y, _pressSrc == Src.Backpack ? _pressIndex : -1);
+            var r = new Rect(_gridRect.x + c.x * Pitch, _gridRect.y + c.y * Pitch, z.x * Pitch, z.y * Pitch);
+            Color col = fits ? InkUi.Ink : InkUi.Blood;
+            InkUi.Hatch(r, new Color(col.r, col.g, col.b, 0.35f));
+            InkUi.Frame(r, col, 2f);
+        }
+
+        /// <summary>O item arrastado, preso ao mouse, no tamanho da grade.</summary>
+        private void DrawDragGhost(PlayerEquipment eq)
+        {
+            if (!TryGetItem(eq, _pressSrc, _pressIndex, out LootEntry e)) { _dragging = false; _pressSrc = Src.None; return; }
+            Vector2Int z = e.IsResource ? Vector2Int.one : eq.SizeOf(e.Item);
+            Vector2 p = Event.current.mousePosition - _grab;
+            var r = new Rect(p.x + 3f, p.y + 3f, z.x * Pitch - 6f, z.y * Pitch - 6f);
+            string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : eq.Def(e.Item) is { } d ? d.DisplayName : "?";
+            InkUi.Fill(new Rect(r.x + 4f, r.y + 6f, r.width, r.height), InkUi.Shadow);
+            InkUi.Fill(r, new Color(InkUi.PaperTint.r, InkUi.PaperTint.g, InkUi.PaperTint.b, 0.95f));
+            DrawCellBody(r, e.Rarity, name, e.Amount, false, false);
+        }
+
+        private void HandleMouse(PlayerEquipment eq)
+        {
+            Event ev = Event.current;
+            if (ev.button != 0) return;
+            Vector2 m = ev.mousePosition;
+            switch (ev.type)
+            {
+                case EventType.MouseDown:
+                {
+                    for (int i = _hits.Count - 1; i >= 0; i--)
+                    {
+                        Hit h = _hits[i];
+                        if (!h.Rect.Contains(m)) continue;
+                        if (ev.shift) QuickMove(eq, h.Src, h.Index);
+                        else
+                        {
+                            _pressSrc = h.Src;
+                            _pressIndex = h.Index;
+                            _pressAt = m;
+                            _grab = m - h.Rect.position + new Vector2(3f, 3f);
+                            if (h.Src != Src.Backpack && h.Src != Src.Loot) _grab = new Vector2(Pitch * 0.5f, Pitch * 0.5f);
+                        }
+                        ev.Use();
+                        return;
+                    }
+                    _selIndex = -1;
+                    break;
+                }
+                case EventType.MouseDrag:
+                    if (_pressSrc != Src.None && !_dragging && (m - _pressAt).sqrMagnitude > DragStart * DragStart) _dragging = true;
+                    if (_pressSrc != Src.None) ev.Use();
+                    break;
+                case EventType.MouseUp:
+                    if (_pressSrc == Src.None) break;
+                    if (_dragging) Drop(eq);
+                    else { _selSrc = _pressSrc; _selIndex = _pressIndex; }
+                    _pressSrc = Src.None;
+                    _dragging = false;
+                    ev.Use();
+                    break;
+            }
+        }
+
+        /// <summary>Shift+clique: manda o item para o "outro lado" sem arrastar.</summary>
+        private void QuickMove(PlayerEquipment eq, Src src, int index)
+        {
+            switch (src)
+            {
+                case Src.Loot: PlayerRun.Local?.RequestTake(_loot, index); break;
+                case Src.Backpack: eq.RequestEquip(index); break;   // equipa (consumível vai para a bolsa)
+                case Src.Equip: eq.RequestUnequip((EquipSlot)index); break;
+                case Src.Bag: eq.RequestUnbag(index); break;
+                case Src.Pocket: eq.RequestFromPocket(index); break;
+            }
+            _selIndex = -1;
+        }
+
+        /// <summary>Soltou o item arrastado: decide o pedido ao servidor pelo lugar onde o mouse está.</summary>
+        private void Drop(PlayerEquipment eq)
+        {
+            Vector2 m = Event.current.mousePosition;
+            Src src = _pressSrc;
+            int index = _pressIndex;
+            _selIndex = -1;
+
+            if (OverGrid(eq))
+            {
+                Vector2Int c = DropCell();
+                switch (src)
+                {
+                    case Src.Backpack: eq.RequestMove(index, c.x, c.y); break;
+                    case Src.Equip: eq.RequestUnequip((EquipSlot)index, c.x, c.y); break;
+                    case Src.Bag: eq.RequestUnbag(index, c.x, c.y); break;
+                    case Src.Pocket: eq.RequestFromPocket(index, c.x, c.y); break;
+                    case Src.Loot: PlayerRun.Local?.RequestTake(_loot, index, c.x, c.y); break;
+                }
+                return;
+            }
+            for (int i = 0; i < Loadout.SlotCount; i++)
+            {
+                if (!_equipRects[i].Contains(m)) continue;
+                if (src == Src.Backpack) eq.RequestEquip(index);
+                else if (src == Src.Loot) PlayerRun.Local?.RequestTake(_loot, index);
+                return;
+            }
+            for (int i = 0; i < Loadout.MaxBagSlots; i++)
+            {
+                if (!_bagRects[i].Contains(m)) continue;
+                if (src == Src.Backpack) eq.RequestToBag(index, i);
+                else if (src == Src.Loot) PlayerRun.Local?.RequestTake(_loot, index);
+                return;
+            }
+            if (_pocketRect.Contains(m))
+            {
+                if (src == Src.Backpack) eq.RequestToPocket(index);
+                return;
+            }
+            // Fora das folhas: largar no chão (só o que está na mochila).
+            bool onSheet = _equipSheet.Contains(m) || _packSheet.Contains(m) || _lootRect.Contains(m);
+            if (!onSheet && src == Src.Backpack) eq.RequestDrop(index);
         }
 
         // ---------- Sons gerados em código ----------

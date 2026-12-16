@@ -78,8 +78,8 @@ namespace Game.Tests
             Assert.AreEqual(2, l.Bag[0].Count, "empilha");
 
             int cap = l.BackpackCapacity;
-            for (int i = 0; i < cap; i++) Assert.IsTrue(l.AddFound(_c.Stack("botas_comuns", Rarity.Comum)));
-            Assert.IsFalse(l.AddFound(_c.Stack("botas_comuns", Rarity.Raro)));
+            for (int i = 0; i < cap; i++) Assert.IsTrue(l.AddFound(_c.Stack("lanterna", Rarity.Comum)), "relíquia ocupa 1 casa");
+            Assert.IsFalse(l.AddFound(_c.Stack("lanterna", Rarity.Raro)));
         }
 
         [Test]
@@ -95,6 +95,61 @@ namespace Game.Tests
             Assert.AreEqual(1, l.BagSlots);
             Assert.IsTrue(l.Bag[2].IsEmpty);
             Assert.IsTrue(l.Backpack.Exists(s => s.Def == _c.IndexOf("pergaminho_fogo")));
+        }
+
+        [Test]
+        public void Grade_tamanhos_de_teste_e_mochila_por_raridade()
+        {
+            Assert.AreEqual(new UnityEngine.Vector2Int(2, 1), GridRules.Size(ItemKind.Arma));
+            Assert.AreEqual(new UnityEngine.Vector2Int(2, 2), GridRules.Size(ItemKind.Armadura));
+            Assert.AreEqual(new UnityEngine.Vector2Int(1, 1), GridRules.Size(ItemKind.Consumivel));
+            Assert.AreEqual(new UnityEngine.Vector2Int(4, 3), GridRules.Backpack(true, Rarity.Comum));
+            Assert.AreEqual(new UnityEngine.Vector2Int(6, 4), GridRules.Backpack(true, Rarity.Lendario));
+        }
+
+        [Test]
+        public void Grade_nao_deixa_sobrepor_nem_sair_da_mochila()
+        {
+            var l = new Loadout(_c);
+            l.Equipped[(int)EquipSlot.Mochila] = _c.Stack("mochila", Rarity.Comum); // 4x3
+            Assert.IsTrue(l.AddFound(_c.Stack("armadura_media", Rarity.Comum), 0, 0)); // 2x2 em (0,0)
+            Assert.IsFalse(l.Fits(_c.Stack("cajado", Rarity.Comum), 1, 1), "sobrepõe a armadura");
+            Assert.IsFalse(l.Fits(_c.Stack("cajado", Rarity.Comum), 3, 0), "2x1 sai pela direita");
+            Assert.IsTrue(l.AddFound(_c.Stack("cajado", Rarity.Comum), 2, 1));
+            Assert.AreEqual(2, l.Backpack[1].X);
+            Assert.AreEqual(1, l.Backpack[1].Y);
+            Assert.IsFalse(l.MoveInBackpack(1, 1, 0, out _), "cai em cima da armadura");
+            Assert.IsTrue(l.MoveInBackpack(1, 0, 2, out _));
+            Assert.AreEqual(6, l.BackpackUsedCells);
+        }
+
+        [Test]
+        public void Item_grande_nao_cabe_quando_sobram_casas_soltas()
+        {
+            var l = new Loadout(_c); // sem mochila: 3x2
+            Assert.IsTrue(l.AddFound(_c.Stack("lanterna", Rarity.Comum), 1, 0));
+            Assert.IsTrue(l.AddFound(_c.Stack("lanterna", Rarity.Comum), 1, 1));
+            Assert.IsFalse(l.AddFound(_c.Stack("armadura_media", Rarity.Comum)), "sobram 4 casas, mas não um bloco 2x2");
+            Assert.IsTrue(l.AddFound(_c.Stack("botas_comuns", Rarity.Comum)), "1x2 cabe na coluna 0");
+        }
+
+        [Test]
+        public void Bolso_magico_e_bolsa_recebem_da_mochila()
+        {
+            var l = new Loadout(_c);
+            l.Equipped[(int)EquipSlot.Mochila] = _c.Stack("mochila", Rarity.Comum);
+            l.Equipped[(int)EquipSlot.Bolsa] = _c.Stack("bolsa", Rarity.Incomum);
+            l.Equipped[(int)EquipSlot.BolsoMagico] = _c.Stack("bolso_magico", Rarity.Comum); // 1 item
+            l.PlaceInBackpack(_c.Stack("lanterna", Rarity.Raro));
+            l.PlaceInBackpack(_c.Stack("pocao_vida", Rarity.Comum));
+            Assert.IsTrue(l.BackpackToPocket(0, out _));
+            Assert.AreEqual(1, l.Pocket.Count);
+            Assert.IsFalse(l.BackpackToPocket(0, out _), "bolso cheio");
+            Assert.IsTrue(l.BackpackToBag(0, 1, out _));
+            Assert.AreEqual(_c.IndexOf("pocao_vida"), l.Bag[1].Def);
+            Assert.AreEqual(0, l.Backpack.Count);
+            Assert.IsTrue(l.PocketToBackpack(0, out _, 3, 2));
+            Assert.AreEqual(3, l.Backpack[0].X);
         }
 
         [Test]

@@ -127,7 +127,7 @@ namespace Game.Client
             PlayerEquipment eq = PlayerEquipment.Local;
             InkUi.Text(new Rect(x + 14f, y + 8f, 160f, 30f), "Mochila", InkUi.Title, InkUi.Ink);
             if (eq != null)
-                InkUi.Text(new Rect(x + w - 150f, y + 8f, 136f, 30f), $"{eq.Backpack.Count} / {eq.BackpackCapacity}", InkUi.Body, InkUi.Ink, TextAnchor.MiddleRight);
+                InkUi.Text(new Rect(x + w - 150f, y + 8f, 136f, 30f), $"{eq.BackpackUsedCells} / {eq.BackpackCapacity}", InkUi.Body, InkUi.Ink, TextAnchor.MiddleRight);
             InkUi.Fill(new Rect(x + 12f, y + 42f, w - 24f, 1.5f), InkUi.Ink);
 
             float ly = y + 50f;

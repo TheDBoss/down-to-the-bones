@@ -60,6 +60,8 @@ namespace Game.Shared
         public short Def;
         public Rarity Rarity;
         public byte Count;
+        /// <summary>Casa do canto superior esquerdo na grade da mochila (só vale para itens na mochila).</summary>
+        public byte X, Y;
 
         public static readonly ItemStack Empty = new() { Def = -1, Rarity = Rarity.Comum, Count = 0 };
         public bool IsEmpty => Def < 0 || Count == 0;
@@ -71,9 +73,17 @@ namespace Game.Shared
             Count = (byte)Mathf.Clamp(count, 0, 255);
         }
 
-        public bool Equals(ItemStack other) => Def == other.Def && Rarity == other.Rarity && Count == other.Count;
+        public ItemStack At(int x, int y)
+        {
+            ItemStack s = this;
+            s.X = (byte)x;
+            s.Y = (byte)y;
+            return s;
+        }
+
+        public bool Equals(ItemStack other) => Def == other.Def && Rarity == other.Rarity && Count == other.Count && X == other.X && Y == other.Y;
         public override bool Equals(object obj) => obj is ItemStack s && Equals(s);
-        public override int GetHashCode() => (Def << 16) ^ ((int)Rarity << 8) ^ Count;
+        public override int GetHashCode() => (Def << 16) ^ ((int)Rarity << 8) ^ Count ^ (X << 20) ^ (Y << 26);
         public override string ToString() => IsEmpty ? "vazio" : $"#{Def} {Rarity} x{Count}";
     }
 
@@ -113,8 +123,12 @@ namespace Game.Shared
         /// <summary>Espaços da bolsa de consumíveis: Comum 1 ... Lendário/Sazonal 5.</summary>
         public static int BagSlots(Rarity r) => Mathf.Clamp(PowerTier(r) + 1, 1, 5);
 
-        /// <summary>Capacidade da mochila (4 mochilas de capacidade crescente: Comum 6, Incomum 9, Raro 12, Épico ou mais 15).</summary>
-        public static int BackpackCapacity(Rarity r) => 6 + 3 * Mathf.Min(PowerTier(r), 3);
+        /// <summary>Casas da grade da mochila (largura x altura). Ver <see cref="GridRules.Backpack"/>.</summary>
+        public static int BackpackCapacity(Rarity r)
+        {
+            Vector2Int g = GridRules.Backpack(true, r);
+            return g.x * g.y;
+        }
 
         /// <summary>Itens seguros do bolso mágico: 1 a 4 (Comum 1 ... Épico ou mais 4).</summary>
         public static int PocketSlots(Rarity r) => 1 + Mathf.Min(PowerTier(r), 3);
@@ -172,10 +186,45 @@ namespace Game.Shared
         public ItemDefinition DefOf(ItemStack s) => s.IsEmpty ? null : _catalog.Get(s.Def);
         public ItemDefinition DefOf(EquipSlot slot) => DefOf(Get(slot));
 
-        public int BackpackCapacity => Get(EquipSlot.Mochila).IsEmpty ? 4 : RarityRules.BackpackCapacity(Get(EquipSlot.Mochila).Rarity);
+        public Vector2Int BackpackGrid => GridRules.Backpack(!Get(EquipSlot.Mochila).IsEmpty, Get(EquipSlot.Mochila).Rarity);
+        public int BackpackCapacity => BackpackGrid.x * BackpackGrid.y;
         public int BagSlots => Get(EquipSlot.Bolsa).IsEmpty ? 0 : RarityRules.BagSlots(Get(EquipSlot.Bolsa).Rarity);
         public int PocketSlots => Get(EquipSlot.BolsoMagico).IsEmpty ? 0 : RarityRules.PocketSlots(Get(EquipSlot.BolsoMagico).Rarity);
-        public bool BackpackFull => Backpack.Count >= BackpackCapacity;
+
+        /// <summary>Casas ocupadas da mochila.</summary>
+        public int BackpackUsedCells
+        {
+            get
+            {
+                int n = 0;
+                foreach (ItemStack s in Backpack) { Vector2Int z = SizeOf(s); n += z.x * z.y; }
+                return n;
+            }
+        }
+
+        public Vector2Int SizeOf(ItemStack s)
+        {
+            ItemDefinition d = DefOf(s);
+            return d != null ? d.GridSize : Vector2Int.one;
+        }
+
+        /// <summary>O item cabe com o canto em (x, y)? Ignora o item da mochila no índice <paramref name="ignore"/>.</summary>
+        public bool Fits(ItemStack item, int x, int y, int ignore = -1) =>
+            GridRules.Fits(Backpack, SizeOf, BackpackGrid, SizeOf(item), x, y, ignore);
+
+        /// <summary>Primeira casa livre (linha por linha) onde o item cabe.</summary>
+        public bool FindSpot(ItemStack item, out int x, out int y, int ignore = -1) =>
+            GridRules.FindSpot(Backpack, SizeOf, BackpackGrid, SizeOf(item), out x, out y, ignore);
+
+        /// <summary>Põe na mochila: na casa pedida se couber, senão na primeira livre. False se não couber.</summary>
+        public bool PlaceInBackpack(ItemStack item, int x = -1, int y = -1)
+        {
+            if (item.IsEmpty) return false;
+            if (x < 0 || y < 0 || !Fits(item, x, y))
+                if (!FindSpot(item, out x, out y)) return false;
+            Backpack.Add(item.At(x, y));
+            return true;
+        }
 
         /// <summary>Em que espaço um tipo de item entra (consumível não equipa).</summary>
         public static bool SlotFor(ItemKind kind, out EquipSlot slot)
@@ -194,12 +243,16 @@ namespace Game.Shared
             return kind != ItemKind.Consumivel;
         }
 
-        /// <summary>Põe um item achado: consumível empilha na bolsa se der, senão vai para a mochila.</summary>
-        public bool AddFound(ItemStack item)
+        /// <summary>
+        /// Põe um item achado: consumível empilha na bolsa se der, senão vai para a mochila (na casa pedida, se
+        /// couber; senão na primeira livre). False se não coube.
+        /// </summary>
+        public bool AddFound(ItemStack item, int x = -1, int y = -1)
         {
             if (item.IsEmpty) return false;
+            item = item.At(0, 0);
             ItemDefinition def = DefOf(item);
-            if (def != null && def.Kind == ItemKind.Consumivel)
+            if (def != null && def.Kind == ItemKind.Consumivel && x < 0)
             {
                 for (int i = 0; i < BagSlots; i++)
                 {
@@ -217,14 +270,22 @@ namespace Game.Shared
                     return true;
                 }
             }
-            if (BackpackFull) return false;
-            Backpack.Add(item);
+            return PlaceInBackpack(item, x, y);
+        }
+
+        /// <summary>Move um item dentro da mochila para a casa (x, y).</summary>
+        public bool MoveInBackpack(int index, int x, int y, out string error)
+        {
+            error = null;
+            if (index < 0 || index >= Backpack.Count) { error = "item não existe"; return false; }
+            if (!Fits(Backpack[index], x, y, index)) { error = "não cabe aí"; return false; }
+            Backpack[index] = Backpack[index].At(x, y);
             return true;
         }
 
         /// <summary>
-        /// Equipa o item da mochila no índice dado. O que estava no espaço volta para a mochila (troca).
-        /// Consumível vai para o primeiro espaço livre da bolsa.
+        /// Equipa o item da mochila no índice dado. O que estava no espaço volta para a mochila (na mesma casa, se
+        /// couber; senão na primeira livre). Consumível vai para o primeiro espaço livre da bolsa.
         /// </summary>
         public bool EquipFromBackpack(int index, out string error)
         {
@@ -239,7 +300,7 @@ namespace Game.Shared
                 for (int i = 0; i < BagSlots; i++)
                 {
                     if (!Bag[i].IsEmpty) continue;
-                    Bag[i] = item;
+                    Bag[i] = item.At(0, 0);
                     Backpack.RemoveAt(index);
                     return true;
                 }
@@ -250,35 +311,79 @@ namespace Game.Shared
             SlotFor(def.Kind, out EquipSlot slot);
             ItemStack old = Equipped[(int)slot];
             Backpack.RemoveAt(index);
-            Equipped[(int)slot] = item;
-            if (!old.IsEmpty) Backpack.Insert(Mathf.Min(index, Backpack.Count), old);
+            Equipped[(int)slot] = item.At(0, 0);
+            if (!old.IsEmpty && !PlaceInBackpack(old, item.X, item.Y))
+            {
+                // Sem espaço para o que saiu: desfaz.
+                Equipped[(int)slot] = old;
+                Backpack.Insert(index, item);
+                error = "sem espaço na mochila para trocar";
+                return false;
+            }
             TrimAfterContainerChange();
             return true;
         }
 
-        /// <summary>Tira um equipamento e põe na mochila (precisa de espaço). A arma não pode ficar vazia.</summary>
-        public bool Unequip(EquipSlot slot, out string error)
+        /// <summary>Tira um equipamento e põe na mochila (na casa pedida ou na primeira livre). A arma não fica vazia.</summary>
+        public bool Unequip(EquipSlot slot, out string error, int x = -1, int y = -1)
         {
             error = null;
             ItemStack item = Equipped[(int)slot];
             if (item.IsEmpty) { error = "espaço vazio"; return false; }
             if (slot == EquipSlot.Arma) { error = "precisa de uma arma"; return false; }
             if (slot == EquipSlot.Mochila) { error = "a mochila não sai"; return false; }
-            if (BackpackFull) { error = "mochila cheia"; return false; }
+            if (!PlaceInBackpack(item, x, y)) { error = "mochila cheia"; return false; }
             Equipped[(int)slot] = ItemStack.Empty;
-            Backpack.Add(item);
             TrimAfterContainerChange();
             return true;
         }
 
         /// <summary>Tira um consumível da bolsa para a mochila.</summary>
-        public bool UnequipBag(int bagIndex, out string error)
+        public bool UnequipBag(int bagIndex, out string error, int x = -1, int y = -1)
         {
             error = null;
             if (bagIndex < 0 || bagIndex >= MaxBagSlots || Bag[bagIndex].IsEmpty) { error = "espaço vazio"; return false; }
-            if (BackpackFull) { error = "mochila cheia"; return false; }
-            Backpack.Add(Bag[bagIndex]);
+            if (!PlaceInBackpack(Bag[bagIndex], x, y)) { error = "mochila cheia"; return false; }
             Bag[bagIndex] = ItemStack.Empty;
+            return true;
+        }
+
+        /// <summary>Consumível da mochila para um espaço da bolsa (vazio, ou empilha se for igual).</summary>
+        public bool BackpackToBag(int index, int bagIndex, out string error)
+        {
+            error = null;
+            if (index < 0 || index >= Backpack.Count) { error = "item não existe"; return false; }
+            if (bagIndex < 0 || bagIndex >= BagSlots) { error = "espaço da bolsa fechado"; return false; }
+            ItemStack item = Backpack[index];
+            ItemDefinition def = DefOf(item);
+            if (def == null || def.Kind != ItemKind.Consumivel) { error = "só consumível vai na bolsa"; return false; }
+            ItemStack s = Bag[bagIndex];
+            if (s.IsEmpty) Bag[bagIndex] = item.At(0, 0);
+            else if (s.Def == item.Def && s.Rarity == item.Rarity && s.Count + item.Count <= def.MaxStack)
+                Bag[bagIndex] = new ItemStack(s.Def, s.Rarity, s.Count + item.Count);
+            else { error = "espaço da bolsa ocupado"; return false; }
+            Backpack.RemoveAt(index);
+            return true;
+        }
+
+        /// <summary>Item da mochila para o bolso mágico (seguro na morte).</summary>
+        public bool BackpackToPocket(int index, out string error)
+        {
+            error = null;
+            if (index < 0 || index >= Backpack.Count) { error = "item não existe"; return false; }
+            if (Pocket.Count >= PocketSlots) { error = "bolso cheio"; return false; }
+            Pocket.Add(Backpack[index].At(0, 0));
+            Backpack.RemoveAt(index);
+            return true;
+        }
+
+        /// <summary>Item do bolso mágico de volta para a mochila.</summary>
+        public bool PocketToBackpack(int pocketIndex, out string error, int x = -1, int y = -1)
+        {
+            error = null;
+            if (pocketIndex < 0 || pocketIndex >= Pocket.Count) { error = "item não existe"; return false; }
+            if (!PlaceInBackpack(Pocket[pocketIndex], x, y)) { error = "mochila cheia"; return false; }
+            Pocket.RemoveAt(pocketIndex);
             return true;
         }
 
@@ -297,23 +402,28 @@ namespace Game.Shared
         }
 
         /// <summary>
-        /// Depois de trocar bolsa ou mochila por uma menor: o que não cabe mais vai para a mochila e, se nem
-        /// assim couber, sai da lista (devolvido para o chamador largar no chão).
+        /// Depois de trocar bolsa ou mochila por uma menor: o que sai da bolsa vai para a mochila; item da mochila
+        /// que ficou fora da grade (ou sobreposto) é reposto na primeira casa livre; o que não couber sai da lista
+        /// (devolvido para o chamador largar no chão).
         /// </summary>
         public List<ItemStack> TrimAfterContainerChange()
         {
             var overflow = new List<ItemStack>();
+            var homeless = new List<ItemStack>();
+            for (int i = Backpack.Count - 1; i >= 0; i--)
+            {
+                if (Fits(Backpack[i], Backpack[i].X, Backpack[i].Y, i)) continue;
+                homeless.Add(Backpack[i]);
+                Backpack.RemoveAt(i);
+            }
             for (int i = BagSlots; i < MaxBagSlots; i++)
             {
                 if (Bag[i].IsEmpty) continue;
-                Backpack.Add(Bag[i]);
+                homeless.Add(Bag[i]);
                 Bag[i] = ItemStack.Empty;
             }
-            while (Backpack.Count > BackpackCapacity)
-            {
-                overflow.Add(Backpack[^1]);
-                Backpack.RemoveAt(Backpack.Count - 1);
-            }
+            foreach (ItemStack s in homeless)
+                if (!PlaceInBackpack(s)) overflow.Add(s.At(0, 0));
             while (Pocket.Count > PocketSlots)
             {
                 overflow.Add(Pocket[^1]);

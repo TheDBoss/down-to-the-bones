@@ -244,8 +244,8 @@ namespace Game.Net
         /// <summary>Range de saque do servidor (com a folga do lag).</summary>
         public float LootRange => _match.InteractRange + _match.InteractTolerance + 0.6f;
 
-        /// <summary>Pegar uma linha revelada (index) ou todas as reveladas (index = -1).</summary>
-        public void ServerTake(PlayerRun run, LootDrop drop, int index)
+        /// <summary>Pegar uma linha revelada (index) ou todas as reveladas (index = -1). (x, y): casa pedida na mochila.</summary>
+        public void ServerTake(PlayerRun run, LootDrop drop, int index, int x = -1, int y = -1)
         {
             if (run == null || drop == null || drop.Taken || !Playing || run.Health.IsOut) return;
             if (drop.Looter != run.OwnerId) return;
@@ -262,7 +262,7 @@ namespace Game.Net
                     run.ServerAdd((ItemId)e.Resource, e.Amount);
                     if (e.Resource == (byte)ItemId.Key) run.ServerNotice("Você pegou a chave do Tesouro");
                 }
-                else if (equipment == null || !equipment.ServerAddFound(e.Item))
+                else if (equipment == null || !equipment.ServerAddFound(e.Item, index >= 0 ? x : -1, index >= 0 ? y : -1))
                 {
                     full = true;
                     continue;
