@@ -21,19 +21,19 @@ namespace Game.Client
         private LootDrop _loot;
         private int _shownRevealed;
         private float _lastSpinSound;
-        private GUIStyle _cell;
-        private GUIStyle _title;
-        private GUIStyle _tip;
-        private string _tooltip;
+        private bool _hasHover;
+        private LootEntry _hoverEntry;
 
         private AudioSource _audio;
         private readonly AudioClip[] _revealClips = new AudioClip[RarityRules.Count];
         private AudioClip _spinClip;
 
-        private const float Cell = 58f;
-        private const float Gap = 5f;
-
         public static bool IsOpen { get; private set; }
+        /// <summary>Janela de saque aberta (usado pelas capturas automáticas).</summary>
+        public static bool LootOpen { get; private set; }
+        /// <summary>Força o inventário aberto (capturas automáticas, UiShots).</summary>
+        public static bool PreviewOpen;
+        private bool _wasPreview;
 
         private void Start()
         {
@@ -88,6 +88,8 @@ namespace Game.Client
                 _audio.PlayOneShot(_spinClip, 0.25f);
             }
 
+            if (PreviewOpen != _wasPreview) { _open = PreviewOpen; _wasPreview = PreviewOpen; }
+            LootOpen = _loot != null;
             IsOpen = _open || _loot != null;
             PlayerMotor.InputBlocked = IsOpen;
         }
@@ -105,197 +107,296 @@ namespace Game.Client
             _audio.PlayOneShot(_revealClips[(int)entry.Rarity], 0.6f);
         }
 
-        // ---------- Desenho ----------
+        // ---------- Desenho (estilo Nanquim) ----------
+
+        private static readonly string[] SlotNames = { "Arma", "Armadura", "Botas", "Relíquia", "Bolsa", "Mochila", "Bolso mágico" };
+        private static readonly string[] SlotKeys = { "Esq", "Q", "Espaço", "E", "1-5", null, null };
+
+        private const float SheetGap = 36f;
 
         private void OnGUI()
         {
             PlayerEquipment eq = PlayerEquipment.Local;
             if (eq == null || (!_open && _loot == null)) return;
-            _cell ??= new GUIStyle(GUI.skin.label) { fontSize = 10, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            _title ??= new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold };
-            _tip ??= new GUIStyle(GUI.skin.box) { fontSize = 12, alignment = TextAnchor.UpperLeft, wordWrap = true };
-            _tooltip = null;
+            InkUi.Begin();
+            _hasHover = false;
 
-            float panelW = 6 * (Cell + Gap) + 30f;
-            float panelH = 470f;
-            float total = _loot != null ? panelW * 2 + 20f : panelW;
-            float x = (Screen.width - total) / 2f;
-            float y = (Screen.height - panelH) / 2f - 30f;
+            InkUi.Fill(new Rect(0f, 0f, InkUi.W, InkUi.H), new Color(0f, 0f, 0f, 0.5f));
+            float total = 400f + SheetGap + 460f + (_loot != null ? SheetGap + 400f : 0f);
+            float x = Mathf.Max(20f, (InkUi.W - total) / 2f);
+            float y = Mathf.Max(30f, (InkUi.H - 720f) / 2f - 20f);
 
-            DrawInventory(eq, new Rect(x, y, panelW, panelH));
-            if (_loot != null) DrawLoot(new Rect(x + panelW + 20f, y, panelW, panelH));
+            DrawEquipment(eq, new Rect(x, y, 400f, 720f));
+            Rect detail = DrawBackpack(eq, new Rect(x + 400f + SheetGap, y + 16f, 460f, 720f));
+            if (_loot != null) DrawLoot(eq, x + 400f + SheetGap + 460f + SheetGap, y + 32f);
+            DrawDetail(eq, detail);
 
-            if (_tooltip != null)
+            InkUi.Text(new Rect(x, InkUi.H - 44f, InkUi.W - 2f * x, 26f),
+                "<b>Tab</b> fechar     <b>Clique</b> equipa ou tira     <b>Shift+clique</b> larga     <b>Clique no saque</b> pega",
+                InkUi.BodyS, InkUi.Bone, null, true);
+            InkUi.End();
+        }
+
+        private static void Sheet(Rect r, string title, string right = null)
+        {
+            InkUi.Paper(r, 1.4f);
+            InkUi.Text(new Rect(r.x + 26f, r.y + 18f, r.width - 52f, 36f), title, InkUi.Title, InkUi.Ink);
+            if (right != null) InkUi.Text(new Rect(r.x + 26f, r.y + 18f, r.width - 52f, 36f), right, InkUi.Body, InkUi.Ink, TextAnchor.MiddleRight);
+            InkUi.Fill(new Rect(r.x + 24f, r.y + 58f, r.width - 48f, 2f), InkUi.Ink);
+        }
+
+        private void DrawEquipment(PlayerEquipment eq, Rect sheet)
+        {
+            Sheet(sheet, "Equipamento");
+            float y = sheet.y + 78f;
+            for (int i = 0; i < Loadout.SlotCount; i++)
             {
-                Vector2 m = Event.current.mousePosition;
-                GUI.Box(new Rect(m.x + 16f, m.y + 8f, 260f, 74f), _tooltip, _tip);
+                ItemStack s = eq.Equipped((EquipSlot)i);
+                ItemDefinition def = eq.Def(s);
+                var cell = new Rect(sheet.x + 28f, y, 60f, 60f);
+                if (Cell(cell, s, def, false, false) && !s.IsEmpty) eq.RequestUnequip((EquipSlot)i);
+                if (SlotKeys[i] != null) InkUi.Key(cell.xMax - 14f, cell.y - 9f, SlotKeys[i]);
+
+                float tx = cell.xMax + 18f, tw = sheet.xMax - 26f - tx;
+                InkUi.Text(new Rect(tx, y, tw, 18f), SlotNames[i], InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
+                if (s.IsEmpty)
+                {
+                    InkUi.Text(new Rect(tx, y + 20f, tw, 24f), "vazio", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
+                }
+                else
+                {
+                    InkUi.Text(new Rect(tx, y + 19f, tw, 24f), def != null ? def.DisplayName : "?", InkUi.Body, InkUi.Ink);
+                    InkUi.Text(new Rect(tx, y + 41f, tw, 20f), RarityRules.Name(s.Rarity), InkUi.ItalicS, InkUi.RarityInk(s.Rarity));
+                }
+                y += 86f;
             }
         }
 
-        private void DrawInventory(PlayerEquipment eq, Rect panel)
+        /// <summary>Folha da mochila: grade, bolsa 1–5, bolso mágico e recursos. Devolve onde vai o detalhe do item.</summary>
+        private Rect DrawBackpack(PlayerEquipment eq, Rect sheet)
         {
-            Fill(panel, new Color(0.05f, 0.05f, 0.07f, 0.92f));
-            float x = panel.x + 15f, y = panel.y + 10f;
-            GUI.Label(new Rect(x, y, panel.width, 24f), "Inventário  (Tab/I fecha)", _title);
-            y += 28f;
-
-            string[] names = { "Arma", "Armadura", "Botas", "Relíquia", "Bolsa", "Mochila", "Bolso" };
-            for (int i = 0; i < Loadout.SlotCount; i++)
+            int cap = eq.BackpackCapacity;
+            Sheet(sheet, "Mochila", $"{eq.Backpack.Count} / {cap}");
+            float x0 = sheet.x + 26f, y = sheet.y + 78f;
+            const float cell = 72f, gap = 12f;
+            int rows = Mathf.Max(1, Mathf.CeilToInt(cap / 5f));
+            for (int i = 0; i < rows * 5; i++)
             {
-                float cx = x + (i % 4) * (Cell + Gap + 14f);
-                float cy = y + (i / 4) * (Cell + 20f);
-                GUI.Label(new Rect(cx, cy, Cell + 14f, 16f), names[i], _cell);
-                ItemStack s = eq.Equipped((EquipSlot)i);
-                if (ItemCell(new Rect(cx, cy + 16f, Cell, Cell), eq, s, false) && !s.IsEmpty)
-                    eq.RequestUnequip((EquipSlot)i);
-            }
-            y += 2 * (Cell + 20f) + 6f;
-
-            GUI.Label(new Rect(x, y, panel.width, 18f), $"Bolsa (teclas 1–5): {eq.BagSlots} espaços");
-            y += 18f;
-            for (int i = 0; i < Loadout.MaxBagSlots; i++)
-            {
-                var r = new Rect(x + i * (Cell + Gap), y, Cell, Cell);
-                if (i >= eq.BagSlots)
+                var r = new Rect(x0 + (i % 5) * (cell + gap), y + (i / 5) * (cell + gap), cell, cell);
+                if (i >= cap)
                 {
-                    Fill(r, new Color(0.02f, 0.02f, 0.02f, 0.9f));
-                    GUI.Label(r, "—", _cell);
+                    InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.18f));
                     continue;
                 }
-                ItemStack s = i < eq.Bag.Count ? eq.Bag[i] : ItemStack.Empty;
-                if (ItemCell(r, eq, s, false) && !s.IsEmpty) eq.RequestUnbag(i);
-            }
-            y += Cell + 8f;
-
-            GUI.Label(new Rect(x, y, panel.width, 18f), $"Mochila: {eq.Backpack.Count}/{eq.BackpackCapacity}   (clique equipa, Shift+clique larga)");
-            y += 18f;
-            int cap = eq.BackpackCapacity;
-            for (int i = 0; i < cap; i++)
-            {
-                var r = new Rect(x + (i % 6) * (Cell + Gap), y + (i / 6) * (Cell + Gap), Cell, Cell);
                 ItemStack s = i < eq.Backpack.Count ? eq.Backpack[i] : ItemStack.Empty;
-                if (!ItemCell(r, eq, s, false) || s.IsEmpty) continue;
+                if (!Cell(r, s, eq.Def(s), false, true) || s.IsEmpty) continue;
                 bool shift = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
                 if (shift) eq.RequestDrop(i);
                 else eq.RequestEquip(i);
             }
-            y += Mathf.CeilToInt(cap / 6f) * (Cell + Gap) + 4f;
+            y += rows * (cell + gap) + 8f;
+
+            InkUi.Text(new Rect(x0, y, 300f, 22f), "Bolsa · teclas 1 a 5", InkUi.CapsS, InkUi.Ink);
+            y += 26f;
+            for (int i = 0; i < Loadout.MaxBagSlots; i++)
+            {
+                var r = new Rect(x0 + i * 64f, y, 56f, 56f);
+                if (i >= eq.BagSlots)
+                {
+                    InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
+                    continue;
+                }
+                ItemStack s = i < eq.Bag.Count ? eq.Bag[i] : ItemStack.Empty;
+                if (Cell(r, s, eq.Def(s), false, true) && !s.IsEmpty) eq.RequestUnbag(i);
+            }
+            y += 66f;
+
+            InkUi.Text(new Rect(x0, y, 140f, 22f), "Bolso mágico", InkUi.CapsS, InkUi.Ink);
+            InkUi.Text(new Rect(x0 + 130f, y, 200f, 22f), "· salvo na morte", InkUi.ItalicS, InkUi.Ink);
+            y += 26f;
+            if (eq.PocketSlots == 0) InkUi.Text(new Rect(x0, y, 300f, 24f), "sem bolso equipado", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
+            for (int i = 0; i < eq.PocketSlots; i++)
+            {
+                var r = new Rect(x0 + i * 72f, y, 64f, 64f);
+                ItemStack s = i < eq.Pocket.Count ? eq.Pocket[i] : ItemStack.Empty;
+                InkUi.Frame(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), InkUi.Ink, 1f);
+                Cell(r, s, eq.Def(s), false, false);
+            }
+            y += 76f;
 
             PlayerRun run = PlayerRun.Local;
             if (run != null)
             {
                 int[] c = run.Counts();
-                GUI.Label(new Rect(x, y, panel.width, 18f),
-                    $"Recursos: ouro {c[0]}  osso {c[1]}  ferro {c[2]}  cristal {c[3]}{(c[4] > 0 ? "  CHAVE" : "")}");
-                y += 18f;
+                InkUi.Text(new Rect(x0, y, sheet.width - 52f, 24f),
+                    $"Ouro {c[0]}  ·  Osso {c[1]}  ·  Ferro {c[2]}  ·  Cristal {c[3]}{(c[4] > 0 ? "  ·  Chave" : "")}", InkUi.BodyS, InkUi.Ink);
+                y += 28f;
             }
-            GUI.Label(new Rect(x, y, panel.width, 18f), $"Bolso mágico: {eq.Pocket.Count}/{eq.PocketSlots} (regra de morte na Etapa C)");
+            InkUi.Fill(new Rect(sheet.x + 24f, y + 4f, sheet.width - 48f, 1.5f), InkUi.Ink);
+            return new Rect(x0, y + 14f, sheet.width - 52f, sheet.yMax - y - 30f);
         }
 
-        private void DrawLoot(Rect panel)
+        private void DrawDetail(PlayerEquipment eq, Rect r)
         {
-            Fill(panel, new Color(0.07f, 0.05f, 0.04f, 0.92f));
-            float x = panel.x + 15f, y = panel.y + 10f;
+            if (!_hasHover)
+            {
+                InkUi.Text(r, "Passe o mouse num item para ver o que ele faz.", InkUi.ItalicS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f), TextAnchor.UpperLeft);
+                return;
+            }
+            string name, kind, desc;
+            if (_hoverEntry.IsResource)
+            {
+                name = $"{LootSettings.Name((ItemId)_hoverEntry.Resource)} ×{_hoverEntry.Amount}";
+                kind = "Recurso";
+                desc = "Vale ouro na extração.";
+            }
+            else
+            {
+                ItemDefinition def = eq.Def(_hoverEntry.Item);
+                name = def != null ? def.DisplayName : "?";
+                kind = $"×{RarityRules.Multiplier(_hoverEntry.Item.Rarity):F2} de poder";
+                desc = def != null ? def.Description : "";
+            }
+            Rarity rar = _hoverEntry.Rarity;
+            InkUi.Text(new Rect(r.x, r.y, r.width, 28f), name, InkUi.Body, InkUi.Ink);
+            InkUi.Text(new Rect(r.x, r.y, r.width, 28f), RarityRules.Name(rar), InkUi.ItalicS, InkUi.RarityInk(rar), TextAnchor.MiddleRight);
+            InkUi.Text(new Rect(r.x, r.y + 28f, r.width, 20f), kind, InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
+            InkUi.Text(new Rect(r.x, r.y + 52f, r.width, r.height - 52f), desc, InkUi.Wrap, InkUi.Ink);
+        }
+
+        private void DrawLoot(PlayerEquipment eq, float x, float y)
+        {
+            int total = _loot.Total;
+            bool list = total <= 8;
+            int gridRows = Mathf.CeilToInt(Mathf.Max(1, total) / 4f);
+            float h = 110f + (list ? total * 66f : gridRows * 84f) + 78f;
+            var sheet = new Rect(x, y, 400f, h);
             string label = string.IsNullOrEmpty(_loot.Label) ? "Contêiner" : _loot.Label;
-            GUI.Label(new Rect(x, y, panel.width, 24f), char.ToUpper(label[0]) + label.Substring(1), _title);
-            y += 26f;
-            string state = _loot.IsRevealing ? "Revelando... (andar ou levar dano interrompe)" :
+            Sheet(sheet, char.ToUpper(label[0]) + label.Substring(1));
+            string state = _loot.IsRevealing ? "Saqueando… você está exposto" :
                 _loot.FullyRevealed ? "Tudo revelado" : "Parado: F para continuar";
-            GUI.Label(new Rect(x, y, panel.width, 18f), $"{_loot.RevealedCount}/{_loot.Total}  {state}");
-            y += 24f;
+            InkUi.Text(new Rect(sheet.x + 26f, sheet.y + 64f, 300f, 24f), state, InkUi.ItalicS, _loot.IsRevealing ? InkUi.Blood : InkUi.Ink);
+            InkUi.Text(new Rect(sheet.x + 26f, sheet.y + 64f, sheet.width - 52f, 24f), $"{_loot.RevealedCount} / {total}", InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
 
             uint tick = InstanceFinder.TimeManager != null ? InstanceFinder.TimeManager.Tick : 0;
-            PlayerEquipment eq = PlayerEquipment.Local;
-            for (int i = 0; i < _loot.Total; i++)
+            float cy = sheet.y + 100f;
+            for (int i = 0; i < total; i++)
             {
-                var r = new Rect(x + (i % 6) * (Cell + Gap), y + (i / 6) * (Cell + Gap), Cell, Cell);
+                Rect r = list ? new Rect(sheet.x + 26f, cy + i * 66f, 58f, 58f)
+                              : new Rect(sheet.x + 26f + (i % 4) * 88f, cy + (i / 4) * 84f, 72f, 72f);
+                Rect text = new Rect(r.xMax + 16f, r.y, sheet.xMax - 26f - r.xMax - 16f, r.height);
                 if (i < _loot.RevealedCount)
                 {
                     LootEntry e = _loot.Revealed[i];
                     if (e.Taken)
                     {
-                        Fill(r, new Color(0.03f, 0.03f, 0.03f, 0.8f));
-                        GUI.Label(r, "pego", _cell);
+                        InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.2f));
+                        if (list) InkUi.Text(text, "pego", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f));
                         continue;
                     }
-                    if (EntryCell(r, eq, e, i >= _shownRevealed)) PlayerRun.Local?.RequestTake(_loot, i);
+                    bool fresh = i >= _shownRevealed;
+                    bool clicked = EntryCell(r, eq, e, fresh, !list);
+                    if (list)
+                    {
+                        string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : eq.Def(e.Item)?.DisplayName ?? "?";
+                        if (e.Amount > 1) name += $" ×{e.Amount}";
+                        InkUi.Text(new Rect(text.x, text.y + 6f, text.width, 26f), name, InkUi.Body, InkUi.Ink);
+                        InkUi.Text(new Rect(text.x, text.y + 32f, text.width, 20f), RarityRules.Name(e.Rarity), InkUi.ItalicS, InkUi.RarityInk(e.Rarity));
+                        if (GUI.Button(text, GUIContent.none, GUIStyle.none)) clicked = true;
+                    }
+                    if (clicked) PlayerRun.Local?.RequestTake(_loot, i);
                 }
                 else if (i == _loot.RevealedCount && _loot.IsRevealing)
                 {
-                    SpinCell(r, _loot.RevealProgress(tick), i);
+                    float progress = _loot.RevealProgress(tick);
+                    SpinCell(r, progress, i);
+                    if (list)
+                    {
+                        InkUi.Text(new Rect(text.x, text.y + 6f, text.width, 24f), "Revelando…", InkUi.Italic, InkUi.Ink);
+                        var bar = new Rect(text.x, text.y + 36f, text.width, 10f);
+                        InkUi.Frame(bar, InkUi.Ink, 1f);
+                        InkUi.Fill(new Rect(bar.x + 2f, bar.y + 2f, (bar.width - 4f) * progress, bar.height - 4f), InkUi.Blood);
+                        InkUi.Hatch(new Rect(bar.x + 2f, bar.y + 2f, (bar.width - 4f) * progress, bar.height - 4f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f));
+                    }
                 }
                 else
                 {
-                    Fill(r, new Color(0.12f, 0.1f, 0.08f, 0.9f));
-                    GUI.Label(r, "?", _title);
+                    InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.3f));
+                    InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f), 1f);
+                    if (list) InkUi.Text(text, "?", InkUi.Title, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.45f));
                 }
             }
             if (Event.current.type == EventType.Repaint) _shownRevealed = Mathf.Max(_shownRevealed, _loot.RevealedCount - 1);
-            y += Mathf.CeilToInt(Mathf.Max(1, _loot.Total) / 6f) * (Cell + Gap) + 10f;
 
-            if (GUI.Button(new Rect(x, y, 140f, 28f), "Pegar tudo revelado")) PlayerRun.Local?.RequestTake(_loot, -1);
-            if (GUI.Button(new Rect(x + 150f, y, 90f, 28f), "Fechar")) CloseLoot();
+            float by = sheet.yMax - 62f;
+            if (InkUi.PaperButton(new Rect(sheet.x + 26f, by, 190f, 40f), "Pegar tudo", true)) PlayerRun.Local?.RequestTake(_loot, -1);
+            if (InkUi.PaperButton(new Rect(sheet.x + 232f, by, sheet.width - 258f, 40f), "Fechar")) CloseLoot();
         }
 
         /// <summary>
-        /// O espaço que está sendo revelado: as cores das raridades passam cada vez mais devagar (jackpot).
-        /// A cor final não é conhecida aqui; o servidor manda o item quando o tempo acaba.
+        /// O espaço que está sendo revelado: a moldura passa pelas cores das raridades cada vez mais devagar
+        /// (jackpot). A cor final não é conhecida aqui; o servidor manda o item quando o tempo acaba.
         /// </summary>
-        private void SpinCell(Rect r, float progress, int index)
+        private static void SpinCell(Rect r, float progress, int index)
         {
             float speed = Mathf.Lerp(18f, 3f, progress);
             int color = Mathf.FloorToInt(Time.time * speed + index * 1.7f) % 5;
-            Color c = RarityRules.Color((Rarity)color);
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 20f);
-            Fill(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), Color.Lerp(c, Color.white, pulse * 0.3f));
-            Fill(r, new Color(0.08f, 0.07f, 0.06f, 0.95f));
-            Fill(new Rect(r.x, r.yMax - 6f, r.width * progress, 6f), c);
-            GUI.Label(r, "?", _title);
+            Color c = InkUi.RarityInk((Rarity)color);
+            InkUi.Fill(r, new Color(1f, 0.98f, 0.92f, 0.3f));
+            InkUi.Hatch(new Rect(r.x, r.y + r.height * (1f - progress), r.width, r.height * progress), new Color(c.r, c.g, c.b, 0.5f));
+            InkUi.Frame(r, c, 3f);
+            InkUi.Text(r, "?", InkUi.Title, c, TextAnchor.MiddleCenter);
         }
 
-        private bool EntryCell(Rect r, PlayerEquipment eq, LootEntry e, bool fresh)
+        private bool EntryCell(Rect r, PlayerEquipment eq, LootEntry e, bool fresh, bool showName)
         {
             if (e.IsResource)
             {
-                Color c = RarityRules.Color(e.Rarity);
-                DrawFrame(r, c, fresh);
-                string name = LootSettings.Name((ItemId)e.Resource);
-                GUI.Label(r, $"{name}\nx{e.Amount}", _cell);
-                if (r.Contains(Event.current.mousePosition)) _tooltip = $"{name} x{e.Amount}\nRecurso (vale ouro na extração).";
+                string name = showName ? LootSettings.Name((ItemId)e.Resource) : null;
+                bool hover = DrawCellBody(r, e.Rarity, name, e.Amount, fresh, true);
+                if (hover) Hover(e);
                 return GUI.Button(r, GUIContent.none, GUIStyle.none);
             }
-            return ItemCell(r, eq, e.Item, fresh);
-        }
-
-        private bool ItemCell(Rect r, PlayerEquipment eq, ItemStack s, bool fresh)
-        {
-            if (s.IsEmpty)
-            {
-                Fill(r, new Color(0.1f, 0.1f, 0.12f, 0.9f));
-                return false;
-            }
-            ItemDefinition def = eq != null ? eq.Def(s) : ItemCatalog.Defaults.Get(s.Def);
-            DrawFrame(r, RarityRules.Color(s.Rarity), fresh);
-            string name = def != null ? def.DisplayName : "?";
-            GUI.Label(r, s.Count > 1 ? $"{name}\nx{s.Count}" : name, _cell);
-            if (r.Contains(Event.current.mousePosition) && def != null)
-                _tooltip = $"{def.DisplayName} — {RarityRules.Name(s.Rarity)} (x{RarityRules.Multiplier(s.Rarity):F2})\n{def.Description}";
+            ItemDefinition def = eq.Def(e.Item);
+            bool h = DrawCellBody(r, e.Item.Rarity, showName ? def?.DisplayName ?? "?" : null, e.Item.Count, fresh, true);
+            if (h) Hover(e);
             return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
 
-        private static void DrawFrame(Rect r, Color c, bool fresh)
+        /// <summary>Espaço de item: papel claro, moldura da raridade em tinta, nome dentro. Devolve true no clique.</summary>
+        private bool Cell(Rect r, ItemStack s, ItemDefinition def, bool fresh, bool hoverable)
         {
-            float glow = fresh ? 0.5f + 0.5f * Mathf.Sin(Time.time * 12f) : 0f;
-            Fill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), Color.Lerp(c, Color.white, glow * 0.5f));
-            Fill(r, Color.Lerp(new Color(0.08f, 0.08f, 0.1f, 0.95f), c, 0.18f));
+            if (s.IsEmpty)
+            {
+                InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.3f), 1f);
+                return false;
+            }
+            bool hover = DrawCellBody(r, s.Rarity, def != null ? def.DisplayName : "?", s.Count, fresh, hoverable);
+            if (hover) Hover(LootEntry.OfItem(s));
+            return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
 
-        private static void Fill(Rect r, Color c)
+        private static bool DrawCellBody(Rect r, Rarity rarity, string name, int count, bool fresh, bool hoverable)
         {
-            Color previous = GUI.color;
-            GUI.color = c;
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = previous;
+            bool hover = r.Contains(Event.current.mousePosition);
+            InkUi.Fill(r, new Color(1f, 0.98f, 0.92f, 0.3f));
+            if (hover && hoverable) InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.12f));
+            if (fresh)
+            {
+                float glow = 0.5f + 0.5f * Mathf.Sin(Time.time * 12f);
+                Color light = InkUi.RarityLight(rarity);
+                InkUi.Frame(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), new Color(light.r, light.g, light.b, glow), 3f);
+            }
+            InkUi.Frame(r, InkUi.RarityInk(rarity), hover ? 3f : 2.6f);
+            if (name != null) InkUi.Text(new Rect(r.x + 4f, r.y + 3f, r.width - 8f, r.height - 8f), name, InkUi.Small, InkUi.Ink);
+            if (count > 1) InkUi.Text(new Rect(r.x, r.yMax - 18f, r.width - 4f, 16f), $"{count}", InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
+            return hover;
+        }
+
+        private void Hover(LootEntry e)
+        {
+            _hasHover = true;
+            _hoverEntry = e;
         }
 
         // ---------- Sons gerados em código ----------

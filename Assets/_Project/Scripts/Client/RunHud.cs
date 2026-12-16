@@ -5,8 +5,8 @@ using UnityEngine;
 namespace Game.Client
 {
     /// <summary>
-    /// HUD da partida (provisório, IMGUI): mochila no canto com valor total, aviso "F: ..." quando perto de algo,
-    /// barra de extração, mensagens curtas, tela de resultado ao extrair e resumo no fim da partida.
+    /// HUD da partida no estilo Nanquim: cartão da mochila no canto com valor total, aviso "F ..." quando perto
+    /// de algo, barra de extração, mensagens curtas, folha de resultado ao extrair e resumo no fim da partida.
     /// </summary>
     public class RunHud : MonoBehaviour
     {
@@ -18,8 +18,6 @@ namespace Game.Client
         private string _summary;
         private float _summaryUntil;
         private int _summaryMatch;
-        private GUIStyle _center;
-        private GUIStyle _big;
 
         private LootSettings Loot => _loot != null ? _loot : LootSettings.Defaults;
         private MatchSettings Match => _match != null ? _match : MatchSettings.Defaults;
@@ -49,19 +47,11 @@ namespace Game.Client
             _summaryMatch = RunState.Instance != null ? RunState.Instance.Match : 0;
         }
 
-        private void Styles()
-        {
-            if (_center != null) return;
-            _center = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 16, richText = true };
-            _big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 20, richText = true, wordWrap = true };
-        }
-
         private void OnGUI()
         {
             PlayerRun run = PlayerRun.Local;
             if (run == null) return;
-            Styles();
-
+            InkUi.Begin();
             DrawBag(run);
 
             bool summary = _summary != null && Time.time < _summaryUntil &&
@@ -69,76 +59,109 @@ namespace Game.Client
                            RunState.Instance.Match == _summaryMatch;
             if (summary)
             {
-                DrawPanel(_summary + $"\n({Mathf.CeilToInt(_summaryUntil - Time.time)} s)");
+                DrawPanel("Fim da partida", _summary + $"\n<i>({Mathf.CeilToInt(_summaryUntil - Time.time)} s)</i>");
+                InkUi.End();
                 return;
             }
 
             if (run.IsExtracted)
             {
-                DrawPanel($"<b>Você extraiu!</b>\n{LootRules.Describe(run.Counts())}\nValor: {run.ExtractedValue} de ouro\n\n" +
-                          "Assistindo o outro jogador até a partida acabar.");
+                DrawPanel("Você extraiu!", $"{LootRules.Describe(run.Counts())}\nValor: <b>{run.ExtractedValue}</b> de ouro\n\n" +
+                          "<i>Assistindo o outro jogador até a partida acabar.</i>");
+                InkUi.End();
                 return;
             }
 
             if (!run.Health.IsDead && PlayerRun.FindTarget(run.transform.position, run.HasKey, Match.InteractRange, out InteractTarget target, run.HasSigil))
-            {
-                Color previous = GUI.color;
-                GUI.color = target.Blocked ? new Color(1f, 0.6f, 0.5f) : Color.white;
-                GUI.Label(new Rect(Screen.width / 2f - 200f, Screen.height * 0.62f, 400f, 30f), target.Label, _center);
-                GUI.color = previous;
-            }
+                DrawPrompt(target);
 
             if (run.ExtractProgress > 0f)
             {
-                float w = 320f, x = Screen.width / 2f - w / 2f, y = Screen.height * 0.7f;
-                GUI.Label(new Rect(x, y - 26f, w, 24f), "Extraindo... fique no portal", _center);
-                GUI.color = Color.black;
-                GUI.DrawTexture(new Rect(x - 2f, y - 2f, w + 4f, 18f), Texture2D.whiteTexture);
-                GUI.color = new Color(0.3f, 0.85f, 1f);
-                GUI.DrawTexture(new Rect(x, y, w * run.ExtractProgress, 14f), Texture2D.whiteTexture);
-                GUI.color = Color.white;
+                float w = 380f, x = InkUi.W / 2f - w / 2f, y = InkUi.H * 0.68f;
+                InkUi.Text(new Rect(x, y - 30f, w, 26f), "Extraindo… fique no portal", InkUi.CapsM, InkUi.Bone, TextAnchor.MiddleCenter, true);
+                InkUi.Bar(new Rect(x, y, w, 26f), run.ExtractProgress, InkUi.RarityInk(Rarity.Raro));
             }
 
             if (_notice != null && Time.time < _noticeUntil)
-                GUI.Label(new Rect(Screen.width / 2f - 250f, Screen.height * 0.2f, 500f, 30f), _notice, _center);
+            {
+                float w = Mathf.Min(InkUi.Width(_notice, InkUi.Italic) + 40f, 900f);
+                var r = new Rect(InkUi.W / 2f - w / 2f, InkUi.H * 0.2f, w, 40f);
+                InkUi.Paper(r);
+                InkUi.Text(r, _notice, InkUi.Italic, InkUi.Ink, TextAnchor.MiddleCenter);
+            }
+            InkUi.End();
         }
 
-        /// <summary>Mochila no canto inferior direito: itens, quantidades e valor total em ouro.</summary>
+        /// <summary>"F" de tinta + tira de papel com a ação. Bloqueado: só o texto, em sangue.</summary>
+        private static void DrawPrompt(InteractTarget target)
+        {
+            string label = target.Label ?? "";
+            bool hasKey = label.StartsWith("F: ");
+            if (hasKey) label = label.Substring(3);
+            if (label.Length > 0) label = char.ToUpper(label[0]) + label.Substring(1);
+            float w = InkUi.Width(label, InkUi.Body) + 24f;
+            float total = w + (hasKey ? 32f : 0f);
+            float x = InkUi.W / 2f - total / 2f, y = InkUi.H * 0.6f;
+            if (hasKey && !target.Blocked)
+            {
+                InkUi.Key(x, y + 7f, "F");
+                x += 32f;
+            }
+            var r = new Rect(x, y, w, 36f);
+            InkUi.Paper(r, 0.7f, target.Blocked ? InkUi.Blood : InkUi.Ink);
+            InkUi.Text(r, label, target.Blocked ? InkUi.Italic : InkUi.Body, target.Blocked ? InkUi.Blood : InkUi.Ink, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>Cartão da mochila no canto inferior esquerdo: recursos, valor total e espaços de itens.</summary>
         private void DrawBag(PlayerRun run)
         {
-            const float w = 200f;
+            const float w = 300f;
             int[] counts = run.Counts();
             int lines = 0;
             foreach (int c in counts) if (c > 0) lines++;
-            float h = 46f + Mathf.Max(1, lines) * 18f;
-            float x = Screen.width - w - 12f, y = Screen.height - h - 12f;
-            GUI.Box(new Rect(x - 6f, y - 6f, w + 12f, h + 6f), GUIContent.none);
-            GUI.Label(new Rect(x, y, w, 20f), "<b>Mochila</b>", new GUIStyle(GUI.skin.label) { richText = true });
-            float ly = y + 20f;
+            float h = 50f + Mathf.Max(1, lines) * 24f + 34f;
+            float x = 28f, y = InkUi.H - 26f - 24f - h;
+            var card = new Rect(x, y, w, h);
+            InkUi.Paper(card);
+
+            PlayerEquipment eq = PlayerEquipment.Local;
+            InkUi.Text(new Rect(x + 14f, y + 8f, 160f, 30f), "Mochila", InkUi.Title, InkUi.Ink);
+            if (eq != null)
+                InkUi.Text(new Rect(x + w - 150f, y + 8f, 136f, 30f), $"{eq.Backpack.Count} / {eq.BackpackCapacity}", InkUi.Body, InkUi.Ink, TextAnchor.MiddleRight);
+            InkUi.Fill(new Rect(x + 12f, y + 42f, w - 24f, 1.5f), InkUi.Ink);
+
+            float ly = y + 50f;
             if (lines == 0)
             {
-                GUI.Label(new Rect(x, ly, w, 18f), "vazia");
-                ly += 18f;
+                InkUi.Text(new Rect(x + 14f, ly, w - 28f, 24f), "vazia", InkUi.Italic, InkUi.Ink);
+                ly += 24f;
             }
             for (int i = 0; i < counts.Length; i++)
             {
                 if (counts[i] <= 0) continue;
                 var item = (ItemId)i;
-                int value = counts[i] * Loot.Value(item);
-                string right = item == ItemId.Key ? "abre o Tesouro" : item == ItemId.Sigil ? "invoca as Falsas Hidras no altar" : $"{value} de ouro";
-                GUI.Label(new Rect(x, ly, w, 18f), $"{LootSettings.Name(item)} x{counts[i]}  ({right})");
-                ly += 18f;
+                string right = item == ItemId.Key ? "abre o Tesouro" : item == ItemId.Sigil ? "invoca no altar" : $"{counts[i] * Loot.Value(item)}";
+                InkUi.Text(new Rect(x + 14f, ly, 170f, 24f), $"{LootSettings.Name(item)} ×{counts[i]}", InkUi.BodyS, InkUi.Ink);
+                InkUi.Text(new Rect(x + 150f, ly, w - 164f, 24f), right, InkUi.ItalicS, InkUi.Ink, TextAnchor.MiddleRight);
+                ly += 24f;
             }
-            GUI.Label(new Rect(x, ly + 4f, w, 20f), $"Valor total: {LootRules.Value(counts, Loot)} de ouro");
+            InkUi.Fill(new Rect(x + 12f, ly + 4f, w - 24f, 1f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f));
+            InkUi.Text(new Rect(x + 14f, ly + 6f, w - 28f, 26f), "Valor", InkUi.CapsS, InkUi.Ink);
+            InkUi.Text(new Rect(x + 14f, ly + 6f, w - 28f, 26f), $"<b>{LootRules.Value(counts, Loot)}</b> de ouro", InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
+            InkUi.Text(new Rect(x + 2f, card.yMax + 4f, 300f, 20f), "Tab · inventário     Esc · menu", InkUi.ItalicS, InkUi.Bone, null, true);
         }
 
-        private void DrawPanel(string text)
+        /// <summary>Folha grande de papel no alto da tela (resultado da extração, resumo da partida).</summary>
+        private static void DrawPanel(string title, string text)
         {
-            float w = 560f, h = 220f;
-            var rect = new Rect(Screen.width / 2f - w / 2f, Screen.height * 0.18f, w, h);
-            GUI.Box(rect, GUIContent.none);
-            GUI.Box(rect, GUIContent.none);
-            GUI.Label(new Rect(rect.x + 16f, rect.y + 14f, w - 32f, h - 20f), text, _big);
+            float w = 620f;
+            float textH = InkUi.Wrap.CalcHeight(new GUIContent(text), w - 56f);
+            float h = 76f + textH + 28f;
+            var rect = new Rect(InkUi.W / 2f - w / 2f, InkUi.H * 0.16f, w, h);
+            InkUi.Paper(rect, 1.4f);
+            InkUi.Text(new Rect(rect.x + 28f, rect.y + 18f, w - 56f, 36f), title, InkUi.Title, InkUi.Ink);
+            InkUi.Fill(new Rect(rect.x + 26f, rect.y + 60f, w - 52f, 2f), InkUi.Ink);
+            InkUi.Text(new Rect(rect.x + 28f, rect.y + 74f, w - 56f, textH), text, InkUi.Wrap, InkUi.Ink);
         }
     }
 }

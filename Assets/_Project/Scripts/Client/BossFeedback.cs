@@ -15,7 +15,6 @@ namespace Game.Client
 
         private Animator _animator;
         private float _flashUntil;
-        private static GUIStyle _label;
 
         private void Awake()
         {
@@ -78,21 +77,19 @@ namespace Game.Client
             Destroy(disc);
         }
 
+        /// <summary>Vida do chefe no alto: nome em versalete sobre uma tira de papel com sangue hachurado.</summary>
         private void OnGUI()
         {
             if (_boss == null || _boss.MaxHealth <= 1) return;
             int index = Boss.All.IndexOf(_boss);
             if (index < 0) return;
-            _label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            float w = Mathf.Min(520f, Screen.width * 0.5f), h = 14f;
-            float x = (Screen.width - w) / 2f, y = 34f + index * 40f;
-            GUI.Label(new Rect(x, y - 20f, w, 20f), _boss.IsDead ? $"{_boss.DisplayName} (morta)" : _boss.DisplayName, _label);
-            GUI.color = new Color(0f, 0f, 0f, 0.7f);
-            GUI.DrawTexture(new Rect(x - 2f, y - 2f, w + 4f, h + 4f), Texture2D.whiteTexture);
+            InkUi.Begin();
+            float w = Mathf.Min(560f, InkUi.W * 0.4f);
+            float x = (InkUi.W - w) / 2f, y = 54f + index * 66f;
+            InkUi.Text(new Rect(x, y - 28f, w, 26f), _boss.IsDead ? $"{_boss.DisplayName} (morta)" : _boss.DisplayName, InkUi.CapsM, InkUi.Bone, TextAnchor.MiddleCenter, true);
             float frac = Mathf.Clamp01(_boss.Health / (float)_boss.MaxHealth);
-            GUI.color = Time.time < _flashUntil ? Color.white : new Color(0.65f, 0.08f, 0.08f);
-            GUI.DrawTexture(new Rect(x, y, w * frac, h), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            InkUi.Bar(new Rect(x, y, w, 26f), frac, Time.time < _flashUntil ? InkUi.Bone : InkUi.Blood);
+            InkUi.End();
         }
     }
 }

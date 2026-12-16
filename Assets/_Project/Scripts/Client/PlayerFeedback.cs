@@ -159,39 +159,39 @@ namespace Game.Client
             _swingArc.SetActive(false);
         }
 
+        /// <summary>Barrinha sobre a cabeça (estilo Nanquim): moldura de tinta, sangue e hachura no que falta.</summary>
         private void OnGUI()
         {
             if (_health == null || !_health.IsSpawned) return;
             if (_health.Run != null && _health.Run.IsOut) return;
+            if (_health.IsOwner && !_health.IsDead) return; // o jogador local vê a vida no HUD
             Camera cam = Camera.main;
             if (cam == null) return;
 
             Vector3 screen = cam.WorldToScreenPoint(transform.position + Vector3.up * _barHeight);
             if (screen.z <= 0f) return;
 
-            const float width = 60f, height = 8f;
-            float x = screen.x - width * 0.5f;
-            float y = Screen.height - screen.y;
+            InkUi.Begin();
+            Vector2 p = InkUi.FromScreen(screen);
+            const float width = 70f, height = 9f;
+            var r = new Rect(p.x - width * 0.5f, p.y, width, height);
             float fill = _health.MaxHealth > 0 ? Mathf.Clamp01(_health.Health / (float)_health.MaxHealth) : 0f;
-
-            Color previous = GUI.color;
-            GUI.color = Color.black;
-            GUI.DrawTexture(new Rect(x - 1f, y - 1f, width + 2f, height + 2f), Texture2D.whiteTexture);
-            GUI.color = _health.IsDead ? Color.gray : Color.Lerp(Color.red, Color.green, fill);
-            GUI.DrawTexture(new Rect(x, y, width * fill, height), Texture2D.whiteTexture);
+            InkUi.Fill(new Rect(r.x - 1f, r.y - 1f, r.width + 2f, r.height + 2f), InkUi.Ink);
+            InkUi.Fill(r, InkUi.PaperTint);
+            InkUi.Fill(new Rect(r.x, r.y, r.width * fill, r.height), _health.IsDead ? InkUi.Ink : InkUi.Blood);
+            InkUi.Hatch(new Rect(r.x + r.width * fill, r.y, r.width * (1f - fill), r.height), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.5f));
 
             if (_magic != null && !_health.IsDead)
             {
                 float mana = _magic.MaxMana > 0f ? Mathf.Clamp01(_magic.Mana / _magic.MaxMana) : 0f;
-                GUI.color = Color.black;
-                GUI.DrawTexture(new Rect(x - 1f, y + height + 1f, width + 2f, 6f), Texture2D.whiteTexture);
-                GUI.color = new Color(0.25f, 0.45f, 1f);
-                GUI.DrawTexture(new Rect(x, y + height + 2f, width * mana, 4f), Texture2D.whiteTexture);
+                var m = new Rect(r.x, r.yMax + 2f, width, 4f);
+                InkUi.Fill(new Rect(m.x - 1f, m.y - 1f, m.width + 2f, m.height + 2f), InkUi.Ink);
+                InkUi.Fill(new Rect(m.x, m.y, m.width * mana, m.height), InkUi.RarityLight(Rarity.Raro));
             }
-            GUI.color = previous;
 
             if (_health.IsDead)
-                GUI.Label(new Rect(x, y + height + 2f, 120f, 20f), "Morto");
+                InkUi.Text(new Rect(r.x - 30f, r.yMax + 2f, width + 60f, 22f), "Morto", InkUi.CapsS, InkUi.Bone, TextAnchor.MiddleCenter, true);
+            InkUi.End();
         }
     }
 }

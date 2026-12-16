@@ -152,9 +152,9 @@ namespace Game.Client
             float fill = Mathf.Clamp01(_monster.Health / (float)_monster.MaxHealth);
 
             Color previous = GUI.color;
-            GUI.color = Color.black;
+            GUI.color = InkUi.Ink;
             GUI.DrawTexture(new Rect(x - 1f, y - 1f, width + 2f, height + 2f), Texture2D.whiteTexture);
-            GUI.color = new Color(0.85f, 0.2f, 0.15f);
+            GUI.color = new Color(0.62f, 0.16f, 0.13f);
             GUI.DrawTexture(new Rect(x, y, width * fill, height), Texture2D.whiteTexture);
             GUI.color = previous;
         }
