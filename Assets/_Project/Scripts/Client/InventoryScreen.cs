@@ -513,9 +513,23 @@ namespace Game.Client
                 InkUi.Frame(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), new Color(light.r, light.g, light.b, glow), 3f);
             }
             InkUi.Frame(r, InkUi.RarityInk(rarity), hover || selected ? 3f : 2.6f);
-            if (name != null) InkUi.Text(new Rect(r.x + 4f, r.y + 3f, r.width - 8f, r.height - 8f), name, InkUi.Small, InkUi.Ink);
+            if (name != null)
+            {
+                var tr = new Rect(r.x + 4f, r.y + 3f, r.width - 8f, r.height - 8f);
+                InkUi.Text(tr, name, FitStyle(name, tr), InkUi.Ink);
+            }
             if (count > 1) InkUi.Text(new Rect(r.x, r.yMax - 18f, r.width - 4f, 16f), $"{count}", InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
             return hover;
+        }
+
+        private static GUIStyle _tiny;
+
+        /// <summary>Letra do nome no quadrado: a pequena, ou uma menor se o nome não couber (até entrarem os ícones).</summary>
+        private static GUIStyle FitStyle(string name, Rect r)
+        {
+            if (InkUi.Small.CalcHeight(new GUIContent(name), r.width) <= r.height) return InkUi.Small;
+            _tiny ??= new GUIStyle(InkUi.Small) { fontSize = 11 };
+            return _tiny;
         }
 
         private void Hover(LootEntry e)
