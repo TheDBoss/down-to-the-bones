@@ -210,18 +210,35 @@ namespace Game.Client
         private static void DrawStorageStrip(PlayerRun run)
         {
             PlayerEquipment eq = PlayerEquipment.Local;
-            string text = eq == null ? "" :
-                $"Armazenamento <b>{eq.BackpackUsedCells}/{eq.BackpackCapacity}</b>     Bolso <b>{eq.Pocket.Count}/{eq.PocketSlots}</b>     Ouro <b>{run.Count(ItemId.Gold)}</b>";
-            float w = InkUi.Width(text, InkUi.BodyS) + 32f;
-            var r = new Rect(28f, InkUi.H - 26f - 22f - 40f, w, 40f);
+            if (eq == null) return;
+            // Como no mockup: ícone + número, sem palavras (mochila = armazenamento, bolso mágico, ouro).
+            (string icon, string text)[] parts =
+            {
+                ("mochila", $"{eq.BackpackUsedCells} / {eq.BackpackCapacity}"),
+                ("bolso_magico", $"{eq.Pocket.Count} / {eq.PocketSlots}"),
+                ("ouro", $"{run.Count(ItemId.Gold)}"),
+            };
+            float w = 16f;
+            foreach (var p in parts) w += 30f + InkUi.Width(p.text, InkUi.Body) + 18f;
+            var r = new Rect(28f, InkUi.H - 26f - 22f - 42f, w, 42f);
             InkUi.Paper(r);
-            InkUi.Text(new Rect(r.x + 16f, r.y, w - 32f, r.height), text, InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleLeft);
+            float x = r.x + 14f;
+            foreach (var p in parts)
+            {
+                if (!InkUi.DrawIcon(new Rect(x, r.y + 8f, 26f, 26f), p.icon))
+                    InkUi.Text(new Rect(x, r.y, 26f, r.height), p.icon.Substring(0, 1).ToUpper(), InkUi.CapsS, InkUi.Ink, TextAnchor.MiddleCenter);
+                x += 30f;
+                float tw = InkUi.Width(p.text, InkUi.Body);
+                InkUi.Text(new Rect(x, r.y, tw + 4f, r.height), p.text, InkUi.Body, InkUi.Ink, TextAnchor.MiddleLeft);
+                x += tw + 18f;
+            }
             InkUi.Text(new Rect(r.x + 2f, r.yMax + 4f, 300f, 20f), "Tab · inventário     Esc · menu", InkUi.ItalicS, InkUi.Bone, null, true);
         }
 
         /// <summary>Crânio de tinta (provisório até os ícones em nanquim): cabeça, maxilar e dois olhos vazados.</summary>
         private static void Skull(Rect r, Color c)
         {
+            if (InkUi.DrawIcon(r, "cranio", c.a)) return;
             float w = r.width, h = r.height;
             InkUi.Fill(new Rect(r.x + w * 0.12f, r.y, w * 0.76f, h * 0.62f), c);
             InkUi.Fill(new Rect(r.x, r.y + h * 0.14f, w, h * 0.38f), c);
@@ -236,6 +253,7 @@ namespace Game.Client
         /// <summary>Arco de portal em tinta (provisório): dois pilares, verga e o vão hachurado.</summary>
         private static void PortalMark(Rect r)
         {
+            if (InkUi.DrawIcon(r, "portal")) return;
             float w = r.width, h = r.height;
             InkUi.Hatch(new Rect(r.x + w * 0.22f, r.y + h * 0.22f, w * 0.56f, h * 0.78f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
             InkUi.Fill(new Rect(r.x + w * 0.08f, r.y + h * 0.12f, w * 0.14f, h * 0.88f), InkUi.Ink);

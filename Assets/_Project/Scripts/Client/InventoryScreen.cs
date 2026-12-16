@@ -302,6 +302,18 @@ namespace Game.Client
         /// <summary>Silhueta de tinta clara do que entra no espaço (provisória até os ícones em nanquim).</summary>
         private static void Silhouette(EquipSlot slot, Rect r)
         {
+            string icon = slot switch
+            {
+                EquipSlot.Arma => "espada_escudo",
+                EquipSlot.Armadura => "armadura_media",
+                EquipSlot.Mochila => "mochila",
+                EquipSlot.Botas => "botas_comuns",
+                EquipSlot.Reliquia => "lanterna",
+                EquipSlot.Bolsa => "bolsa",
+                _ => "bolso_magico",
+            };
+            float pad = Mathf.Min(r.width, r.height) * 0.16f;
+            if (InkUi.DrawIcon(new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.height - 2f * pad), icon, 0.18f)) return;
             Color c = new(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.2f);
             float w = r.width, h = r.height;
             void F(float x, float y, float fw, float fh) => InkUi.Fill(new Rect(r.x + x * w, r.y + y * h, fw * w, fh * h), c);
@@ -447,7 +459,7 @@ namespace Game.Client
                     if (e.Taken) continue;
                     if (IsDragged(Src.Loot, i)) { InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.35f), 1f); continue; }
                     string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : eq.Def(e.Item) is { } d ? d.DisplayName : "?";
-                    if (DrawCellBody(r, e.Rarity, name, e.Amount, i >= _shownRevealed, true)) Hover(e);
+                    if (DrawCellBody(r, e.Rarity, name, e.Amount, i >= _shownRevealed, true, icon: IconOf(eq, e))) Hover(e);
                     _hits.Add(new Hit { Rect = r, Src = Src.Loot, Index = i });
                 }
                 else if (i == _loot.RevealedCount && _loot.IsRevealing)
@@ -496,11 +508,11 @@ namespace Game.Client
                 return;
             }
             bool selected = _selSrc == src && _selIndex == index;
-            if (DrawCellBody(r, s.Rarity, def != null ? def.DisplayName : "?", s.Count, false, true, selected)) Hover(LootEntry.OfItem(s));
+            if (DrawCellBody(r, s.Rarity, def != null ? def.DisplayName : "?", s.Count, false, true, selected, def?.Id)) Hover(LootEntry.OfItem(s));
             _hits.Add(new Hit { Rect = r, Src = src, Index = index });
         }
 
-        private static bool DrawCellBody(Rect r, Rarity rarity, string name, int count, bool fresh, bool hoverable, bool selected = false)
+        private static bool DrawCellBody(Rect r, Rarity rarity, string name, int count, bool fresh, bool hoverable, bool selected = false, string icon = null)
         {
             bool hover = r.Contains(Event.current.mousePosition);
             InkUi.Fill(r, new Color(1f, 0.98f, 0.92f, 0.45f));
@@ -512,6 +524,9 @@ namespace Game.Client
                 InkUi.Frame(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), new Color(light.r, light.g, light.b, glow), 3f);
             }
             InkUi.Frame(r, InkUi.RarityInk(rarity), hover || selected ? 3f : 2.6f);
+            // Com ícone, o nome fica só no detalhe (passar o mouse); sem ícone, o nome escrito no quadrado.
+            float pad = Mathf.Min(r.width, r.height) * 0.14f + 2f;
+            if (InkUi.DrawIcon(new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.height - 2f * pad), icon)) name = null;
             if (name != null)
             {
                 var tr = new Rect(r.x + 4f, r.y + 3f, r.width - 8f, r.height - 8f);
@@ -610,8 +625,11 @@ namespace Game.Client
             string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : eq.Def(e.Item) is { } d ? d.DisplayName : "?";
             InkUi.Fill(new Rect(r.x + 4f, r.y + 6f, r.width, r.height), InkUi.Shadow);
             InkUi.Fill(r, new Color(InkUi.PaperTint.r, InkUi.PaperTint.g, InkUi.PaperTint.b, 0.95f));
-            DrawCellBody(r, e.Rarity, name, e.Amount, false, false);
+            DrawCellBody(r, e.Rarity, name, e.Amount, false, false, icon: IconOf(eq, e));
         }
+
+        private static string IconOf(PlayerEquipment eq, LootEntry e) =>
+            e.IsResource ? InkUi.ResourceIcon((ItemId)e.Resource) : eq.Def(e.Item)?.Id;
 
         private void HandleMouse(PlayerEquipment eq)
         {

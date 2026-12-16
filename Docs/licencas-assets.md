@@ -8,6 +8,7 @@
 | KayKit Skeletons | https://kaylousberg.itch.io/kaykit-skeletons | CC0 | |
 | FishNet | https://fish-networking.gitbook.io/docs | Gratuito para uso comercial | |
 | Fonte IM FELL English, English Italic e English SC (Igino Marini), interface Nanquim | https://github.com/google/fonts/tree/main/ofl/imfellenglish | SIL OFL 1.1 (uso comercial livre; a licença vai junto em `Art/UI/Resources/UI/Fonts/OFL-IMFell.txt`) | 2026-12-16 |
+| Ícones Nanquim dos itens e do HUD (21 desenhos de traço, feitos por nós) | `Tools/Icons` (SVG + script) → `Art/UI/Resources/UI/Icons/*.bytes` | Próprio (sem terceiros) | 2026-12-16 |
 
 ## Modelos próprios
 
