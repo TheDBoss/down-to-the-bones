@@ -195,8 +195,9 @@ namespace Game.Client
 
         /// <summary>
         /// Folha do equipamento (estrutura do Rob Run, traço Nanquim): cada espaço tem o tamanho real do item na
-        /// grade. Em cima arma (1x2), armadura (2x2) e mochila (2x2); embaixo botas, relíquia, bolsa de utilidades
-        /// e bolso mágico (1x1). Espaço vazio mostra a silhueta do que entra nele. Embaixo, a lista por extenso.
+        /// grade. Em cima arma (1x2), armadura (2x2) e mochila (2x2); depois botas e relíquia; a bolsa de utilidades
+        /// com os 5 espaços dela ao lado e o bolso mágico com os 4 dele (X = espaço que esse item não tem).
+        /// Espaço vazio mostra a silhueta do que entra nele.
         /// </summary>
         private void DrawEquipment(PlayerEquipment eq, Rect sheet)
         {
@@ -204,7 +205,6 @@ namespace Game.Client
             float left = sheet.x + 26f, top = sheet.y + 100f;
             const float gapA = 14f, gapB = 30f;
             EquipSlot[] rowA = { EquipSlot.Arma, EquipSlot.Armadura, EquipSlot.Mochila };
-            EquipSlot[] rowB = { EquipSlot.Botas, EquipSlot.Reliquia, EquipSlot.Bolsa, EquipSlot.BolsoMagico };
             EquipSlot? target = DraggedSlot(eq);
 
             float x = left;
@@ -214,31 +214,51 @@ namespace Game.Client
                 EquipBox(eq, slot, new Rect(x, top, z.x * Pitch, z.y * Pitch), target);
                 x += z.x * Pitch + gapA;
             }
-            float yB = top + 2f * Pitch + 42f;
-            x = left;
-            foreach (EquipSlot slot in rowB)
+            // Botas e relíquia.
+            float y = top + 2f * Pitch + 42f;
+            EquipBox(eq, EquipSlot.Botas, new Rect(left, y, Pitch, Pitch), target);
+            EquipBox(eq, EquipSlot.Reliquia, new Rect(left + Pitch + gapB, y, Pitch, Pitch), target);
+
+            // Bolsa de utilidades e, ao lado, o que vai dentro dela (X = espaço que essa bolsa não tem).
+            y += Pitch + 42f;
+            EquipBox(eq, EquipSlot.Bolsa, new Rect(left, y, Pitch, Pitch), target);
+            float sx = left + Pitch + gapA;
+            for (int i = 0; i < Loadout.MaxBagSlots; i++)
             {
-                EquipBox(eq, slot, new Rect(x, yB, Pitch, Pitch), target);
-                x += Pitch + gapB;
+                var r = new Rect(sx + i * (Inner + 4f), y + (Pitch - Inner) / 2f, Inner, Inner);
+                _bagRects[i] = i < eq.BagSlots ? r : default;
+                if (i >= eq.BagSlots) { Locked(r); continue; }
+                InkUi.Text(new Rect(r.x, r.y - 20f, r.width, 18f), $"{i + 1}", InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f), TextAnchor.MiddleCenter);
+                if (_dragging && r.Contains(Event.current.mousePosition)) InkUi.Frame(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), InkUi.Ink, 1f);
+                ItemStack st = i < eq.Bag.Count ? eq.Bag[i] : ItemStack.Empty;
+                ItemCell(r, st, eq.Def(st), Src.Bag, i);
             }
 
-            // Lista por extenso (o quadrado é pequeno para o nome inteiro).
-            float y = yB + Pitch + 26f;
-            InkUi.Fill(new Rect(sheet.x + 24f, y, sheet.width - 48f, 1.5f), InkUi.Ink);
-            y += 10f;
-            EquipSlot[] order = { EquipSlot.Arma, EquipSlot.Armadura, EquipSlot.Mochila, EquipSlot.Botas, EquipSlot.Reliquia, EquipSlot.Bolsa, EquipSlot.BolsoMagico };
-            foreach (EquipSlot slot in order)
+            // Bolso mágico e o que está dentro dele (salvo na morte).
+            y += Pitch + 42f;
+            EquipBox(eq, EquipSlot.BolsoMagico, new Rect(left, y, Pitch, Pitch), target);
+            InkUi.Text(new Rect(sx, y - 24f, 220f, 20f), "salvo na morte", InkUi.ItalicS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
+            const int maxPocket = 4;
+            float py = y + (Pitch - Inner) / 2f;
+            _pocketRect = eq.PocketSlots > 0 ? new Rect(sx - 4f, py - 4f, eq.PocketSlots * (Inner + 4f) + 4f, Inner + 8f) : default;
+            if (_dragging && _pocketRect.Contains(Event.current.mousePosition)) InkUi.Hatch(_pocketRect, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.12f));
+            for (int i = 0; i < maxPocket; i++)
             {
-                ItemStack s = eq.Equipped(slot);
-                ItemDefinition def = eq.Def(s);
-                var row = new Rect(left, y, sheet.width - 52f, 24f);
-                InkUi.Text(row, SlotNames[(int)slot], InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
-                if (s.IsEmpty)
-                    InkUi.Text(row, "vazio", InkUi.ItalicS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.55f), TextAnchor.MiddleRight);
-                else
-                    InkUi.Text(row, $"{(def != null ? def.DisplayName : "?")}  <i>{RarityRules.Name(s.Rarity)}</i>", InkUi.BodyS, InkUi.RarityInk(s.Rarity), TextAnchor.MiddleRight);
-                y += 26f;
+                var r = new Rect(sx + i * (Inner + 4f), py, Inner, Inner);
+                if (i >= eq.PocketSlots) { Locked(r); continue; }
+                ItemStack st = i < eq.Pocket.Count ? eq.Pocket[i] : ItemStack.Empty;
+                ItemCell(r, st, eq.Def(st), Src.Pocket, i);
             }
+        }
+
+        private const float Inner = 52f; // espaços de dentro da bolsa e do bolso
+
+        /// <summary>Casa que o recipiente atual não tem: hachura clara e um X de tinta.</summary>
+        private static void Locked(Rect r)
+        {
+            InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.16f));
+            InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.25f), 1f);
+            InkUi.Text(r, "×", InkUi.Title, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.35f), TextAnchor.MiddleCenter);
         }
 
         /// <summary>Tamanho do espaço = tamanho do item que entra nele (em casas).</summary>
@@ -311,16 +331,23 @@ namespace Game.Client
             }
         }
 
-        /// <summary>Folha do armazenamento: grade (recursos inclusos), bolsa de utilidades e bolso mágico. Devolve onde vai o detalhe do item.</summary>
+        /// <summary>Folha do armazenamento: grade (recursos inclusos) e o detalhe do item. Devolve onde vai o detalhe do item.</summary>
         private Rect DrawBackpack(PlayerEquipment eq, Rect sheet)
         {
             _grid = eq.BackpackGrid;
             Sheet(sheet, "Armazenamento", $"{eq.BackpackUsedCells} / {_grid.x * _grid.y}");
-            float x0 = sheet.x + (sheet.width - _grid.x * Pitch) / 2f, y = sheet.y + 76f;
+            // Mostra sempre a grade da maior mochila; o que a mochila atual não alcança fica com X.
+            Vector2Int max = GridRules.Backpack(true, Rarity.Lendario);
+            float x0 = sheet.x + (sheet.width - max.x * Pitch) / 2f, y = sheet.y + 76f;
             _gridRect = new Rect(x0, y, _grid.x * Pitch, _grid.y * Pitch);
 
-            // Casas vazias: papel claro com linhas finas de tinta.
-            InkUi.Fill(_gridRect, new Color(1f, 0.98f, 0.92f, 0.22f));
+            for (int gy = 0; gy < max.y; gy++)
+            for (int gx = 0; gx < max.x; gx++)
+            {
+                var c = new Rect(x0 + gx * Pitch, y + gy * Pitch, Pitch, Pitch);
+                if (gx < _grid.x && gy < _grid.y) InkUi.Fill(c, new Color(1f, 0.98f, 0.92f, 0.22f));
+                else Locked(new Rect(c.x + 3f, c.y + 3f, c.width - 6f, c.height - 6f));
+            }
             for (int gx = 0; gx <= _grid.x; gx++) InkUi.Fill(new Rect(x0 + gx * Pitch - 0.5f, y, 1f, _gridRect.height), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
             for (int gy = 0; gy <= _grid.y; gy++) InkUi.Fill(new Rect(x0, y + gy * Pitch - 0.5f, _gridRect.width, 1f), new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
             InkUi.Frame(new Rect(x0 - 2f, y - 2f, _gridRect.width + 4f, _gridRect.height + 4f), InkUi.Ink, 2f);
@@ -333,39 +360,11 @@ namespace Game.Client
                 ItemCell(r, s, eq.Def(s), Src.Backpack, i);
             }
             if (_dragging) DrawGridPreview(eq);
-            y += _gridRect.height + 18f;
-
-            InkUi.Text(new Rect(sheet.x + 26f, y, 300f, 22f), "Bolsa de utilidades · teclas 1 a 5", InkUi.CapsS, InkUi.Ink);
-            y += 26f;
-            for (int i = 0; i < Loadout.MaxBagSlots; i++)
-            {
-                var r = new Rect(sheet.x + 26f + i * 64f, y, 56f, 56f);
-                _bagRects[i] = i < eq.BagSlots ? r : default;
-                if (i >= eq.BagSlots)
-                {
-                    InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.28f));
-                    continue;
-                }
-                if (_dragging && r.Contains(Event.current.mousePosition)) InkUi.Frame(new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f), InkUi.Ink, 1f);
-                ItemStack s = i < eq.Bag.Count ? eq.Bag[i] : ItemStack.Empty;
-                ItemCell(r, s, eq.Def(s), Src.Bag, i);
-            }
-            y += 66f;
-
-            InkUi.Text(new Rect(sheet.x + 26f, y, 140f, 22f), "Bolso mágico", InkUi.CapsS, InkUi.Ink);
-            InkUi.Text(new Rect(sheet.x + 150f, y, 200f, 22f), "· salvo na morte", InkUi.ItalicS, InkUi.Ink);
-            y += 26f;
-            _pocketRect = eq.PocketSlots > 0 ? new Rect(sheet.x + 20f, y - 4f, eq.PocketSlots * 72f + 4f, 72f) : default;
-            if (eq.PocketSlots == 0) InkUi.Text(new Rect(sheet.x + 26f, y, 300f, 24f), "sem bolso equipado", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
-            if (_dragging && _pocketRect.Contains(Event.current.mousePosition)) InkUi.Hatch(_pocketRect, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.12f));
-            for (int i = 0; i < eq.PocketSlots; i++)
-            {
-                var r = new Rect(sheet.x + 26f + i * 72f, y, 64f, 64f);
-                ItemStack s = i < eq.Pocket.Count ? eq.Pocket[i] : ItemStack.Empty;
-                InkUi.Frame(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), InkUi.Ink, 1f);
-                ItemCell(r, s, eq.Def(s), Src.Pocket, i);
-            }
-            y += 76f;
+            y += max.y * Pitch + 18f;
+            InkUi.Text(new Rect(sheet.x + 26f, y, sheet.width - 52f, 22f),
+                eq.Equipped(EquipSlot.Mochila).IsEmpty ? "Sem mochila: só os bolsos da roupa. Ache uma mochila para liberar as casas com X." :
+                "Mochila melhor libera as casas com X.", InkUi.ItalicS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f));
+            y += 28f;
 
             InkUi.Fill(new Rect(sheet.x + 24f, y + 4f, sheet.width - 48f, 1.5f), InkUi.Ink);
             return new Rect(sheet.x + 26f, y + 14f, sheet.width - 52f, sheet.yMax - y - 30f);
