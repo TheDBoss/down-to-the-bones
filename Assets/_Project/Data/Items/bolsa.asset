@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: bolsa
   m_EditorClassIdentifier: Game.Shared::Game.Shared.ItemDefinition
   Id: bolsa
-  DisplayName: "Bolsa de consum\xEDveis"
+  DisplayName: Bolsa de utilidades
   Kind: 4
   Description: "Raridade = espa\xE7os nas teclas 1 a 5."
   Weapon: 0

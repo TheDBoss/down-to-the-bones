@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: mochila
   DisplayName: Mochila
   Kind: 5
-  Description: Raridade = capacidade.
+  Description: "Aumenta o armazenamento. Raridade = mais casas."
   Weapon: 0
   Weight: 0
   ArmorAbility: 0

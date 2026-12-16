@@ -273,11 +273,11 @@ namespace Game.Net
         private PlayerEquipment Equipment => _equipment != null ? _equipment : _equipment = GetComponent<PlayerEquipment>();
         private PlayerEquipment _equipment;
 
-        /// <summary>Guarda o recurso no armazenamento. Devolve quanto coube.</summary>
+        /// <summary>Guarda o recurso no armazenamento (na casa x,y se dada; -1 = primeira que couber). Devolve quanto coube.</summary>
         [Server]
-        public int ServerAdd(ItemId item, int count)
+        public int ServerAdd(ItemId item, int count, int x = -1, int y = -1)
         {
-            if (Equipment != null) return Equipment.ServerAddResource(item, count);
+            if (Equipment != null) return Equipment.ServerAddResource(item, count, x, y);
             _inventory.Add(item, count);
             Sync();
             return count;
