@@ -120,7 +120,8 @@ namespace Game.Client
                 else
                 {
                     InkUi.Frame(r, InkUi.RarityInk(s.Rarity), 2f);
-                    InkUi.Text(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f), def != null ? Short(def) : "?", InkUi.Small, InkUi.Ink);
+                    if (!InkUi.DrawIcon(new Rect(r.x + 6f, r.y + 6f, r.width - 12f, r.height - 12f), def?.Id))
+                        InkUi.Text(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f), def != null ? Short(def) : "?", InkUi.Small, InkUi.Ink);
                     if (s.Count > 1) InkUi.Text(new Rect(r.x, r.yMax - 16f, r.width - 3f, 16f), s.Count.ToString(), InkUi.BodyS, InkUi.Ink, TextAnchor.MiddleRight);
                     Cooldown(r, _motor.ItemCooldownSeconds, AbilityRules.ItemCooldown, 18);
                 }
@@ -149,8 +150,13 @@ namespace Game.Client
             InkUi.Paper(r, 1f, frame, item.IsEmpty && !active ? 2f : 3f);
             if (active) InkUi.Hatch(r, new Color(InkUi.Blood.r, InkUi.Blood.g, InkUi.Blood.b, 0.25f));
             // Em recarga só o número aparece: o nome vazava pelas bordas da etiqueta.
+            ItemDefinition def = item.IsEmpty || PlayerEquipment.Local == null ? null : PlayerEquipment.Local.Def(item);
             if (cooldown <= 0.05f || maxCooldown <= 0f)
-                InkUi.Text(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), name, plain ? InkUi.CapsXS : InkUi.Small, InkUi.Ink);
+            {
+                // Com ícone de nanquim, o quadrado mostra o desenho; sem, o nome.
+                if (plain || !InkUi.DrawIcon(new Rect(r.x + 9f, r.y + 9f, r.width - 18f, r.height - 18f), def?.Id))
+                    InkUi.Text(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), name, plain ? InkUi.CapsXS : InkUi.Small, InkUi.Ink);
+            }
             Cooldown(r, cooldown, maxCooldown, 24);
             InkUi.Key(r.x - 9f, r.y - 11f, key);
         }

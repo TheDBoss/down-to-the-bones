@@ -57,6 +57,52 @@ namespace Game.Client
 
         public static bool Repaint => Event.current.type == EventType.Repaint;
 
+        // ---------- Ícones em nanquim ----------
+        // PNG de 128 px guardados como .bytes em Resources/UI/Icons (fora do Git LFS, que a nuvem não alcança).
+        // O nome do arquivo é o Id do item no catálogo (ou "cranio", "portal" para o HUD).
+
+        private static readonly Dictionary<string, Texture2D> Icons = new();
+
+        public static Texture2D Icon(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (Icons.TryGetValue(id, out Texture2D t)) return t;
+            var bytes = Resources.Load<TextAsset>("UI/Icons/" + id);
+            if (bytes != null)
+            {
+                t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "icone_" + id, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
+                if (!t.LoadImage(bytes.bytes)) t = null;
+            }
+            Icons[id] = t;
+            return t;
+        }
+
+        /// <summary>Desenha o ícone centrado e quadrado dentro de <paramref name="r"/>. False se não houver ícone.</summary>
+        public static bool DrawIcon(Rect r, string id, float alpha = 1f)
+        {
+            Texture2D t = Icon(id);
+            if (t == null) return false;
+            if (!Repaint) return true;
+            float size = Mathf.Min(r.width, r.height);
+            var sq = new Rect(r.center.x - size / 2f, r.center.y - size / 2f, size, size);
+            Color prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.DrawTexture(sq, t, ScaleMode.ScaleToFit, true);
+            GUI.color = prev;
+            return true;
+        }
+
+        /// <summary>Ícone de um recurso (ouro, osso...).</summary>
+        public static string ResourceIcon(ItemId id) => id switch
+        {
+            ItemId.Gold => "ouro",
+            ItemId.Bone => "osso",
+            ItemId.Iron => "ferro",
+            ItemId.Crystal => "cristal",
+            ItemId.Key => "chave",
+            _ => "olho_hidra",
+        };
+
         // ---------- Peças ----------
 
         /// <summary>Tira de papel com moldura de tinta e sombra dura (como papel colado sobre a cena).</summary>
