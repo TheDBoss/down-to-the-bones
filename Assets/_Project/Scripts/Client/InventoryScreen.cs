@@ -193,32 +193,121 @@ namespace Game.Client
 
         private bool IsDragged(Src src, int index) => _dragging && _pressSrc == src && _pressIndex == index;
 
+        /// <summary>
+        /// Folha do equipamento (estrutura do Rob Run, traço Nanquim): cada espaço tem o tamanho real do item na
+        /// grade. Em cima arma (1x2), armadura (2x2) e mochila (2x2); embaixo botas, relíquia, bolsa de utilidades
+        /// e bolso mágico (1x1). Espaço vazio mostra a silhueta do que entra nele. Embaixo, a lista por extenso.
+        /// </summary>
         private void DrawEquipment(PlayerEquipment eq, Rect sheet)
         {
             Sheet(sheet, "Equipamento");
-            float y = sheet.y + 78f;
-            for (int i = 0; i < Loadout.SlotCount; i++)
+            float left = sheet.x + 26f, top = sheet.y + 100f;
+            const float gapA = 14f, gapB = 30f;
+            EquipSlot[] rowA = { EquipSlot.Arma, EquipSlot.Armadura, EquipSlot.Mochila };
+            EquipSlot[] rowB = { EquipSlot.Botas, EquipSlot.Reliquia, EquipSlot.Bolsa, EquipSlot.BolsoMagico };
+            EquipSlot? target = DraggedSlot(eq);
+
+            float x = left;
+            foreach (EquipSlot slot in rowA)
             {
-                ItemStack s = eq.Equipped((EquipSlot)i);
+                Vector2Int z = SlotSize(slot);
+                EquipBox(eq, slot, new Rect(x, top, z.x * Pitch, z.y * Pitch), target);
+                x += z.x * Pitch + gapA;
+            }
+            float yB = top + 2f * Pitch + 42f;
+            x = left;
+            foreach (EquipSlot slot in rowB)
+            {
+                EquipBox(eq, slot, new Rect(x, yB, Pitch, Pitch), target);
+                x += Pitch + gapB;
+            }
+
+            // Lista por extenso (o quadrado é pequeno para o nome inteiro).
+            float y = yB + Pitch + 26f;
+            InkUi.Fill(new Rect(sheet.x + 24f, y, sheet.width - 48f, 1.5f), InkUi.Ink);
+            y += 10f;
+            EquipSlot[] order = { EquipSlot.Arma, EquipSlot.Armadura, EquipSlot.Mochila, EquipSlot.Botas, EquipSlot.Reliquia, EquipSlot.Bolsa, EquipSlot.BolsoMagico };
+            foreach (EquipSlot slot in order)
+            {
+                ItemStack s = eq.Equipped(slot);
                 ItemDefinition def = eq.Def(s);
-                var cell = new Rect(sheet.x + 28f, y, 60f, 60f);
-                _equipRects[i] = new Rect(sheet.x + 14f, y - 6f, sheet.width - 28f, 74f);
-                if (_dragging && DropTargetIsEquip(i)) InkUi.Hatch(_equipRects[i], new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.1f));
-                ItemCell(cell, s, def, Src.Equip, i);
-                float tx = cell.xMax + 18f, tw = sheet.xMax - 26f - tx;
-                InkUi.Text(new Rect(tx, y, tw, 18f), SlotNames[i], InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
-                // Tecla ao lado do nome do espaço (no canto do quadrado ela cobria o nome).
-                if (SlotKeys[i] != null) InkUi.Key(tx + InkUi.Width(SlotNames[i], InkUi.CapsXS) + 8f, y - 2f, SlotKeys[i]);
+                var row = new Rect(left, y, sheet.width - 52f, 24f);
+                InkUi.Text(row, SlotNames[(int)slot], InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
                 if (s.IsEmpty)
-                {
-                    InkUi.Text(new Rect(tx, y + 20f, tw, 24f), "vazio", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));
-                }
+                    InkUi.Text(row, "vazio", InkUi.ItalicS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.55f), TextAnchor.MiddleRight);
                 else
-                {
-                    InkUi.Text(new Rect(tx, y + 19f, tw, 24f), def != null ? def.DisplayName : "?", InkUi.Body, InkUi.Ink);
-                    InkUi.Text(new Rect(tx, y + 41f, tw, 20f), RarityRules.Name(s.Rarity), InkUi.ItalicS, InkUi.RarityInk(s.Rarity));
-                }
-                y += 86f;
+                    InkUi.Text(row, $"{(def != null ? def.DisplayName : "?")}  <i>{RarityRules.Name(s.Rarity)}</i>", InkUi.BodyS, InkUi.RarityInk(s.Rarity), TextAnchor.MiddleRight);
+                y += 26f;
+            }
+        }
+
+        /// <summary>Tamanho do espaço = tamanho do item que entra nele (em casas).</summary>
+        private static Vector2Int SlotSize(EquipSlot slot) => slot switch
+        {
+            EquipSlot.Arma => GridRules.Size(ItemKind.Arma),
+            EquipSlot.Armadura => GridRules.Size(ItemKind.Armadura),
+            EquipSlot.Mochila => GridRules.Size(ItemKind.Mochila),
+            _ => Vector2Int.one,
+        };
+
+        /// <summary>Em que espaço entraria o item sendo arrastado (para acender o espaço certo).</summary>
+        private EquipSlot? DraggedSlot(PlayerEquipment eq)
+        {
+            if (!_dragging || !TryGetItem(eq, _pressSrc, _pressIndex, out LootEntry e) || e.IsResource) return null;
+            ItemDefinition d = eq.Def(e.Item);
+            return d != null && Loadout.SlotFor(d.Kind, out EquipSlot slot) ? slot : null;
+        }
+
+        private void EquipBox(PlayerEquipment eq, EquipSlot slot, Rect r, EquipSlot? target)
+        {
+            int i = (int)slot;
+            _equipRects[i] = new Rect(r.x - 6f, r.y - 6f, r.width + 12f, r.height + 12f);
+            // Rótulo e tecla em cima do espaço.
+            string label = slot == EquipSlot.Bolsa ? "Bolsa" : slot == EquipSlot.BolsoMagico ? "Bolso" : SlotNames[i];
+            InkUi.Text(new Rect(r.x - 4f, r.y - 24f, r.width + 40f, 20f), label, InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.75f), TextAnchor.MiddleLeft);
+            string key = slot == EquipSlot.Botas ? "Esp" : SlotKeys[i]; // curto: os espaços 1x1 ficam lado a lado
+            if (key != null) InkUi.Key(r.x - 4f + InkUi.Width(label, InkUi.CapsXS) + 6f, r.y - 26f, key);
+
+            ItemStack s = eq.Equipped(slot);
+            InkUi.Fill(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.06f));
+            if (s.IsEmpty || IsDragged(Src.Equip, i)) Silhouette(slot, r);
+            else InkUi.Fill(r, WithAlpha(InkUi.RarityLight(s.Rarity), 0.3f)); // fundo na cor da raridade
+            if (target == slot) InkUi.Hatch(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.22f));
+            InkUi.Frame(r, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, target == slot ? 0.9f : 0.45f), target == slot ? 2.5f : 1.5f);
+            if (!s.IsEmpty) ItemCell(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), s, eq.Def(s), Src.Equip, i);
+        }
+
+        private static Color WithAlpha(Color c, float a) => new(c.r, c.g, c.b, a);
+
+        /// <summary>Silhueta de tinta clara do que entra no espaço (provisória até os ícones em nanquim).</summary>
+        private static void Silhouette(EquipSlot slot, Rect r)
+        {
+            Color c = new(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.2f);
+            float w = r.width, h = r.height;
+            void F(float x, float y, float fw, float fh) => InkUi.Fill(new Rect(r.x + x * w, r.y + y * h, fw * w, fh * h), c);
+            switch (slot)
+            {
+                case EquipSlot.Arma: // espada em pé
+                    F(0.44f, 0.08f, 0.12f, 0.56f); F(0.22f, 0.64f, 0.56f, 0.05f); F(0.45f, 0.69f, 0.10f, 0.16f); F(0.40f, 0.85f, 0.20f, 0.05f);
+                    break;
+                case EquipSlot.Armadura: // peitoral com ombreiras
+                    F(0.12f, 0.16f, 0.22f, 0.16f); F(0.66f, 0.16f, 0.22f, 0.16f); F(0.26f, 0.22f, 0.48f, 0.56f); F(0.32f, 0.78f, 0.36f, 0.08f);
+                    break;
+                case EquipSlot.Mochila: // corpo, aba e alças
+                    F(0.22f, 0.22f, 0.56f, 0.64f); F(0.18f, 0.18f, 0.64f, 0.20f); F(0.40f, 0.08f, 0.20f, 0.12f); F(0.30f, 0.52f, 0.40f, 0.18f);
+                    break;
+                case EquipSlot.Botas: // bota em L
+                    F(0.32f, 0.16f, 0.30f, 0.52f); F(0.32f, 0.62f, 0.48f, 0.20f);
+                    break;
+                case EquipSlot.Reliquia: // amuleto na corrente
+                    F(0.48f, 0.12f, 0.04f, 0.26f); F(0.32f, 0.38f, 0.36f, 0.36f); F(0.40f, 0.46f, 0.20f, 0.20f);
+                    break;
+                case EquipSlot.Bolsa: // bolsinha amarrada
+                    F(0.24f, 0.40f, 0.52f, 0.44f); F(0.36f, 0.26f, 0.28f, 0.16f); F(0.30f, 0.36f, 0.40f, 0.05f);
+                    break;
+                default: // bolso mágico: bolso com uma faísca
+                    F(0.22f, 0.36f, 0.56f, 0.46f); F(0.22f, 0.36f, 0.56f, 0.10f); F(0.62f, 0.12f, 0.06f, 0.20f); F(0.55f, 0.19f, 0.20f, 0.06f);
+                    break;
             }
         }
 
