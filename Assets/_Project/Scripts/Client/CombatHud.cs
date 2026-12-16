@@ -56,11 +56,11 @@ namespace Game.Client
             ItemDefinition weaponDef = _equipment.Def(weapon);
             Slot(new Rect(x, y, Size, Size), "Esq", weaponDef != null ? weaponDef.DisplayName : "sem arma", weapon, 0f, 0f, false);
             x += Size + Gap;
-            string right = _motor.CurrentWeapon == Weapon.Staff ? "Barreira" : "Bloqueio";
+            EquipStats stats = _motor.Stats;
+            string right = stats.Unarmed ? "—" : _motor.CurrentWeapon == Weapon.Staff ? "Barreira" : "Bloqueio";
             Slot(new Rect(x, y, Size, Size), "Dir", right, ItemStack.Empty, 0f, 0f, _motor.IsBlocking, plain: true);
             x += Size + Group;
 
-            EquipStats stats = _motor.Stats;
             Slot(new Rect(x, y, Size, Size), "Q", AbilityRules.ArmorName(stats.ArmorAbility), _equipment.Equipped(EquipSlot.Armadura),
                 _motor.ArmorCooldownSeconds, AbilityRules.ArmorCooldown(stats.ArmorAbility), _motor.ArmorActive);
             x += Size + Gap;
@@ -99,7 +99,7 @@ namespace Game.Client
         private void DrawBag(Rect tray)
         {
             InkUi.Paper(tray);
-            InkUi.Text(new Rect(tray.x + 2f, tray.y - 22f, 80f, 20f), "Bolsa", InkUi.CapsS, InkUi.Bone, null, true);
+            InkUi.Text(new Rect(tray.x + 2f, tray.y - 22f, 80f, 20f), "Utilidades", InkUi.CapsS, InkUi.Bone, null, true);
             int bagSlots = _equipment.BagSlots;
             float x = tray.x + 6f, y = tray.y + 6f;
             for (int i = 0; i < 5; i++)

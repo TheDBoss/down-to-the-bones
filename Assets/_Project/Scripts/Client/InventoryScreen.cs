@@ -10,7 +10,8 @@ namespace Game.Client
     /// <summary>
     /// Inventário (Tab ou I) e janela de saque (Etapa A).
     /// Inventário: espaços equipados, bolsa 1–5, mochila e bolso mágico, com moldura na cor da raridade.
-    /// Clique num item da mochila equipa (troca com o que estava); clique num equipado tira; Shift+clique larga.
+    /// Arrastar move, equipa ou larga. Ctrl+clique equipa direto (do armazenamento ou do saque). Shift+clique passa entre
+    /// armazenamento e saque aberto; sem saque, equipa. Equipado, bolsa e bolso voltam para o armazenamento.
     /// Saque: à esquerda o inventário, à direita o contêiner. Os itens aparecem um por um, cada espaço "girando"
     /// as cores das raridades até parar (estilo jackpot). Quem decide o conteúdo e a ordem é o servidor;
     /// aqui só se anima o que ele manda. Clique num item revelado para pegar, ou "Pegar tudo".
@@ -109,11 +110,12 @@ namespace Game.Client
 
         // ---------- Desenho (estilo Nanquim) e arrastar ----------
 
-        private static readonly string[] SlotNames = { "Arma", "Armadura", "Botas", "Relíquia", "Bolsa", "Mochila", "Bolso mágico" };
+        private static readonly string[] SlotNames = { "Arma", "Armadura", "Botas", "Relíquia", "Bolsa de utilidades", "Mochila", "Bolso mágico" };
         private static readonly string[] SlotKeys = { "Esq", "Q", "Espaço", "E", "1-5", null, null };
 
         private const float SheetGap = 36f;
         private const float Pitch = 64f;     // tamanho de uma casa da grade
+        private const float PackW = 520f;    // folha do armazenamento: cabe a maior grade (7 colunas)
         private const int LootColumns = 5;
         private const float DragStart = 6f;  // pixels até virar arrasto
 
@@ -158,22 +160,22 @@ namespace Game.Client
             _hits.Clear();
 
             InkUi.Fill(new Rect(0f, 0f, InkUi.W, InkUi.H), new Color(0f, 0f, 0f, 0.5f));
-            float total = 400f + SheetGap + 460f + (_loot != null ? SheetGap + 400f : 0f);
+            float total = 400f + SheetGap + PackW + (_loot != null ? SheetGap + 400f : 0f);
             float x = Mathf.Max(20f, (InkUi.W - total) / 2f);
             float y = Mathf.Max(60f, (InkUi.H - 720f) / 2f - 10f);
 
             _equipSheet = new Rect(x, y, 400f, 720f);
-            _packSheet = new Rect(x + 400f + SheetGap, y + 16f, 460f, 720f);
+            _packSheet = new Rect(x + 400f + SheetGap, y + 16f, PackW, 720f);
             DrawEquipment(eq, _equipSheet);
             Rect detail = DrawBackpack(eq, _packSheet);
             _lootRect = default;
-            if (_loot != null) DrawLoot(eq, x + 400f + SheetGap + 460f + SheetGap, y + 32f);
+            if (_loot != null) DrawLoot(eq, x + 400f + SheetGap + PackW + SheetGap, y + 32f);
             if (!_hasHover && _selIndex >= 0) HoverSelected(eq);
             DrawDetail(eq, detail);
 
             // Dicas acima das folhas: embaixo ficariam por cima da barra de habilidades.
             InkUi.Text(new Rect(x, y - 40f, InkUi.W - 2f * x, 26f),
-                "<b>Arrastar</b> move, equipa ou larga fora     <b>Shift+clique</b> passa rápido     <b>Tab</b> fecha",
+                "<b>Arrastar</b> move, equipa ou larga fora     <b>Shift+clique</b> passa entre armazenamento e saque     <b>Ctrl+clique</b> equipa     <b>Tab</b> fecha",
                 InkUi.BodyS, InkUi.Bone, null, true);
 
             if (_dragging) DrawDragGhost(eq);
@@ -220,11 +222,11 @@ namespace Game.Client
             }
         }
 
-        /// <summary>Folha da mochila: grade, bolsa 1–5, bolso mágico e recursos. Devolve onde vai o detalhe do item.</summary>
+        /// <summary>Folha do armazenamento: grade (recursos inclusos), bolsa de utilidades e bolso mágico. Devolve onde vai o detalhe do item.</summary>
         private Rect DrawBackpack(PlayerEquipment eq, Rect sheet)
         {
             _grid = eq.BackpackGrid;
-            Sheet(sheet, "Mochila", $"{eq.BackpackUsedCells} / {_grid.x * _grid.y}");
+            Sheet(sheet, "Armazenamento", $"{eq.BackpackUsedCells} / {_grid.x * _grid.y}");
             float x0 = sheet.x + (sheet.width - _grid.x * Pitch) / 2f, y = sheet.y + 76f;
             _gridRect = new Rect(x0, y, _grid.x * Pitch, _grid.y * Pitch);
 
@@ -244,7 +246,7 @@ namespace Game.Client
             if (_dragging) DrawGridPreview(eq);
             y += _gridRect.height + 18f;
 
-            InkUi.Text(new Rect(sheet.x + 26f, y, 300f, 22f), "Bolsa · teclas 1 a 5", InkUi.CapsS, InkUi.Ink);
+            InkUi.Text(new Rect(sheet.x + 26f, y, 300f, 22f), "Bolsa de utilidades · teclas 1 a 5", InkUi.CapsS, InkUi.Ink);
             y += 26f;
             for (int i = 0; i < Loadout.MaxBagSlots; i++)
             {
@@ -276,14 +278,6 @@ namespace Game.Client
             }
             y += 76f;
 
-            PlayerRun run = PlayerRun.Local;
-            if (run != null)
-            {
-                int[] c = run.Counts();
-                InkUi.Text(new Rect(sheet.x + 26f, y, sheet.width - 52f, 24f),
-                    $"Ouro {c[0]}  ·  Osso {c[1]}  ·  Ferro {c[2]}  ·  Cristal {c[3]}{(c[4] > 0 ? "  ·  Chave" : "")}", InkUi.BodyS, InkUi.Ink);
-                y += 28f;
-            }
             InkUi.Fill(new Rect(sheet.x + 24f, y + 4f, sheet.width - 48f, 1.5f), InkUi.Ink);
             return new Rect(sheet.x + 26f, y + 14f, sheet.width - 52f, sheet.yMax - y - 30f);
         }
@@ -530,7 +524,8 @@ namespace Game.Client
                     {
                         Hit h = _hits[i];
                         if (!h.Rect.Contains(m)) continue;
-                        if (ev.shift) QuickMove(eq, h.Src, h.Index);
+                        if (ev.control || ev.command) QuickEquip(eq, h.Src, h.Index);
+                        else if (ev.shift) QuickMove(eq, h.Src, h.Index);
                         else
                         {
                             _pressSrc = h.Src;
@@ -560,13 +555,31 @@ namespace Game.Client
             }
         }
 
-        /// <summary>Shift+clique: manda o item para o "outro lado" sem arrastar.</summary>
+        /// <summary>Ctrl+clique: equipa direto (do armazenamento ou do saque) e troca com o que estava no espaço.</summary>
+        private void QuickEquip(PlayerEquipment eq, Src src, int index)
+        {
+            switch (src)
+            {
+                case Src.Loot: PlayerRun.Local?.RequestTakeAndEquip(_loot, index); break;
+                case Src.Backpack: eq.RequestEquip(index); break;
+                default: QuickMove(eq, src, index); return;
+            }
+            _selIndex = -1;
+        }
+
+        /// <summary>
+        /// Shift+clique: com saque aberto, passa entre o armazenamento e o contêiner. Sem saque, equipa o que está no
+        /// armazenamento (igual ao Ctrl). Equipado, bolsa e bolso voltam para o armazenamento.
+        /// </summary>
         private void QuickMove(PlayerEquipment eq, Src src, int index)
         {
             switch (src)
             {
                 case Src.Loot: PlayerRun.Local?.RequestTake(_loot, index); break;
-                case Src.Backpack: eq.RequestEquip(index); break;   // equipa (consumível vai para a bolsa)
+                case Src.Backpack:
+                    if (_loot != null) PlayerRun.Local?.RequestPut(_loot, index);
+                    else eq.RequestEquip(index);   // consumível vai para a bolsa de utilidades
+                    break;
                 case Src.Equip: eq.RequestUnequip((EquipSlot)index); break;
                 case Src.Bag: eq.RequestUnbag(index); break;
                 case Src.Pocket: eq.RequestFromPocket(index); break;
@@ -599,7 +612,7 @@ namespace Game.Client
             {
                 if (!_equipRects[i].Contains(m)) continue;
                 if (src == Src.Backpack) eq.RequestEquip(index);
-                else if (src == Src.Loot) PlayerRun.Local?.RequestTake(_loot, index);
+                else if (src == Src.Loot) PlayerRun.Local?.RequestTakeAndEquip(_loot, index);
                 return;
             }
             for (int i = 0; i < Loadout.MaxBagSlots; i++)
@@ -614,7 +627,13 @@ namespace Game.Client
                 if (src == Src.Backpack) eq.RequestToPocket(index);
                 return;
             }
-            // Fora das folhas: largar no chão (só o que está na mochila).
+            // Do armazenamento para a folha do saque: guarda no contêiner.
+            if (_loot != null && _lootRect.Contains(m) && src == Src.Backpack)
+            {
+                PlayerRun.Local?.RequestPut(_loot, index);
+                return;
+            }
+            // Fora das folhas: largar no chão (só o que está no armazenamento).
             bool onSheet = _equipSheet.Contains(m) || _packSheet.Contains(m) || _lootRect.Contains(m);
             if (!onSheet && src == Src.Backpack) eq.RequestDrop(index);
         }

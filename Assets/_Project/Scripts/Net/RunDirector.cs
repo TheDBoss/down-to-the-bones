@@ -245,11 +245,9 @@ namespace Game.Net
         public float LootRange => _match.InteractRange + _match.InteractTolerance + 0.6f;
 
         /// <summary>Pegar uma linha revelada (index) ou todas as reveladas (index = -1). (x, y): casa pedida na mochila.</summary>
-        public void ServerTake(PlayerRun run, LootDrop drop, int index, int x = -1, int y = -1)
+        public void ServerTake(PlayerRun run, LootDrop drop, int index, int x = -1, int y = -1, bool equip = false)
         {
-            if (run == null || drop == null || drop.Taken || !Playing || run.Health.IsOut) return;
-            if (drop.Looter != run.OwnerId) return;
-            if ((RunFloor.Flat(run.transform.position) - RunFloor.Flat(drop.transform.position)).magnitude > LootRange) return;
+            if (!CanUseContainer(run, drop)) return;
             int from = index < 0 ? 0 : index, to = index < 0 ? drop.RevealedCount - 1 : index;
             PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
             bool full = false;
@@ -257,10 +255,19 @@ namespace Game.Net
             {
                 LootEntry e = drop.Revealed[i];
                 if (e.Taken) continue;
+                int amount = e.Amount;
                 if (e.IsResource)
                 {
-                    run.ServerAdd((ItemId)e.Resource, e.Amount);
+                    // Recurso ocupa casa no armazenamento: pega o que couber, o resto fica no contêiner.
+                    amount = run.ServerAdd((ItemId)e.Resource, e.Amount, index >= 0 ? x : -1, index >= 0 ? y : -1);
+                    if (amount <= 0) { full = true; continue; }
                     if (e.Resource == (byte)ItemId.Key) run.ServerNotice("Você pegou a chave do Tesouro");
+                }
+                else if (equip && equipment != null)
+                {
+                    if (!equipment.ServerEquipDirect(e.Item, out ItemStack displaced)) continue;
+                    // O que saiu do espaço e não coube volta para o contêiner (antes de tirar a linha, para ele não sumir).
+                    if (!displaced.IsEmpty) drop.ServerAddEntry(equipment.ToEntry(displaced));
                 }
                 else if (equipment == null || !equipment.ServerAddFound(e.Item, index >= 0 ? x : -1, index >= 0 ? y : -1))
                 {
@@ -268,15 +275,39 @@ namespace Game.Net
                     continue;
                 }
                 string name = e.IsResource ? LootSettings.Name((ItemId)e.Resource) : Catalog.Get(e.Item.Def)?.Id ?? "?";
-                int value = e.IsResource ? e.Amount * _loot.Value((ItemId)e.Resource) : 0;
-                Telemetry($"loot_pickup jogador={run.OwnerId} item={name} raridade={e.Rarity} qtd={e.Amount} valor={value} mochila={run.ServerBag.Value(_loot)}");
-                TelemetryLog.Write("loot_pickup", "jogador", run.OwnerId, "item", name, "raridade", e.Rarity.ToString(), "qtd", e.Amount,
+                int value = e.IsResource ? amount * _loot.Value((ItemId)e.Resource) : 0;
+                Telemetry($"loot_pickup jogador={run.OwnerId} item={name} raridade={e.Rarity} qtd={amount} valor={value} mochila={run.ServerBag.Value(_loot)}");
+                TelemetryLog.Write("loot_pickup", "jogador", run.OwnerId, "item", name, "raridade", e.Rarity.ToString(), "qtd", amount,
                     "valor", value, "mochila", run.ServerBag.Value(_loot));
+                if (amount < e.Amount)
+                {
+                    drop.ServerSetEntryAmount(i, e.Amount - amount);
+                    full = true;
+                    continue;
+                }
                 drop.ServerTakeEntry(i, out _);
                 if (drop.Taken) break;
             }
-            if (full) run.ServerNotice("Mochila cheia");
+            if (full) run.ServerNotice("Armazenamento cheio");
         }
+
+        /// <summary>Shift+clique no armazenamento com saque aberto: o item vai para dentro do contêiner.</summary>
+        public void ServerPutInContainer(PlayerRun run, LootDrop drop, int backpackIndex)
+        {
+            if (!CanUseContainer(run, drop)) return;
+            PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
+            if (equipment == null || !equipment.ServerTakeForContainer(backpackIndex, out LootEntry entry)) return;
+            drop.ServerAddEntry(entry);
+            TelemetryLog.Write("loot_put", "jogador", run.OwnerId, "conteiner", drop.Label);
+        }
+
+        private bool CanUseContainer(PlayerRun run, LootDrop drop)
+        {
+            if (run == null || drop == null || drop.Taken || !Playing || run.Health.IsOut) return false;
+            if (drop.Looter != run.OwnerId) return false;
+            return (RunFloor.Flat(run.transform.position) - RunFloor.Flat(drop.transform.position)).magnitude <= LootRange;
+        }
+
         /// <summary>Ponto no chão perto de <paramref name="center"/> (no NavMesh, para não cair dentro de parede).</summary>
         private Vector3 Scatter(Vector3 center, float radius)
         {
@@ -351,15 +382,16 @@ namespace Game.Net
             int[] contents = run.ServerTakeAll();
             int value = LootRules.Value(contents, _loot);
             PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
-            List<ItemStack> items = equipment != null ? equipment.ServerTakeBackpack() : new List<ItemStack>();
+            // Morreu, perdeu tudo: equipamento, bolsa de utilidades e armazenamento viram o contêiner do corpo.
+            // Só o bolso mágico (e o que está nele) fica. Renasce com o kit inicial.
+            List<ItemStack> items = equipment != null ? equipment.ServerTakeEverything() : new List<ItemStack>();
             TelemetryLog.Write("player_death", "vitima", run.OwnerId, "assassino", cause, "assassino_tipo", TelemetryLog.Kind(attacker),
                 "arma", weapon, "familia", TelemetryJson.WeaponFamily(weapon), "valor_perdido", value, "itens", contents);
             Telemetry($"player_death jogador={run.OwnerId} causa={cause} arma={weapon} valor_perdido={value} itens=\"{LootRules.Describe(contents)}\"");
-            // A mochila de quem morreu vira um contêiner: recursos + itens não equipados (o equipamento fica; Etapa C).
             var entries = new List<LootEntry>();
             for (int i = 0; i < contents.Length; i++)
                 if (contents[i] > 0) entries.Add(LootEntry.OfResource((ItemId)i, contents[i]));
-            foreach (ItemStack s in items) entries.Add(LootEntry.OfItem(s));
+            foreach (ItemStack s in items) entries.Add(equipment.ToEntry(s));
             if (entries.Count == 0) return;
             ContainerRules.Shuffle(entries, _rng);
             ServerSpawnContainer(run.transform.position, ContainerKind.Mochila, entries, $"mochila de {run.PlayerName}");
@@ -428,7 +460,10 @@ namespace Game.Net
 
         private static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
-        /// <summary>Andar novo (seed nova): limpa itens e monstros, monta, e põe todos na Entrada de mochila vazia.</summary>
+        /// <summary>
+        /// Andar novo (seed nova): limpa itens e monstros, monta, e põe todos na Entrada. Quem extraiu desce com
+        /// tudo o que carregava; quem não extraiu recebe o kit inicial.
+        /// </summary>
         private void Restart()
         {
             _restartAt = -1f;
@@ -450,12 +485,13 @@ namespace Game.Net
             foreach (PlayerRun run in PlayerRun.All.ToArray())
             {
                 if (run == null) continue;
+                bool keeps = run.IsExtracted;
                 run.ServerReset();
                 PlayerEquipment equipment = run.GetComponent<PlayerEquipment>();
-                if (equipment != null) equipment.ServerGiveStartingKit();
+                if (equipment != null && !keeps) equipment.ServerGiveStartingKit(keepPocket: true);
                 run.Health.Motor.ServerResetAbilities();
                 run.Health.ServerRevive();
-                Debug.Log($"[Partida] jogador={run.OwnerId} na Entrada, mochila vazia");
+                Debug.Log($"[Partida] jogador={run.OwnerId} na Entrada, {(keeps ? "manteve o que extraiu" : "kit inicial")}");
             }
             _matchStart = Time.time;
             _resetting = false;

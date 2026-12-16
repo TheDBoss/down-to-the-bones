@@ -207,6 +207,33 @@ namespace Game.Net
             return true;
         }
 
+        /// <summary>Pegou só parte de uma pilha (armazenamento sem espaço para tudo): sobra <paramref name="amount"/>.</summary>
+        [Server]
+        public void ServerSetEntryAmount(int index, int amount)
+        {
+            if (Taken || index < 0 || index >= _revealed.Count || _revealed[index].Taken) return;
+            if (amount <= 0) { ServerTakeEntry(index, out _); return; }
+            LootEntry e = _revealed[index];
+            e.Amount = amount;
+            if (!e.IsResource) e.Item.Count = (byte)Mathf.Clamp(amount, 1, 255);
+            _revealed[index] = e;
+        }
+
+        /// <summary>
+        /// Jogador guardou algo aqui (Shift+clique no armazenamento): entra já revelado, no fim do que já foi
+        /// revelado. _hidden e _revealed andam juntos pelo índice, então entra nos dois na mesma posição.
+        /// </summary>
+        [Server]
+        public bool ServerAddEntry(LootEntry entry)
+        {
+            if (Taken || entry.Taken) return false;
+            int at = _revealed.Count;
+            _hidden.Insert(at, entry);
+            _revealed.Add(entry);
+            _total.Value = _hidden.Count;
+            return true;
+        }
+
         /// <summary>Tudo o que ainda está dentro (revelado e não), para limpar ou para testes.</summary>
         [Server]
         public List<LootEntry> ServerRemaining()

@@ -178,6 +178,32 @@ namespace Game.Net
             ServerTakeLoot(drop, index, (sbyte)x, (sbyte)y);
         }
 
+        /// <summary>Cliente: Ctrl+clique numa linha do saque (equipa direto, o que saiu vai para o armazenamento).</summary>
+        public void RequestTakeAndEquip(LootDrop drop, int index)
+        {
+            if (!IsOwner || drop == null || index < 0) return;
+            ServerTakeAndEquip(drop, index);
+        }
+
+        /// <summary>Cliente: Shift+clique num item do armazenamento com saque aberto (guarda no contêiner).</summary>
+        public void RequestPut(LootDrop drop, int backpackIndex)
+        {
+            if (!IsOwner || drop == null) return;
+            ServerPut(drop, backpackIndex);
+        }
+
+        [ServerRpc]
+        private void ServerTakeAndEquip(LootDrop drop, int index)
+        {
+            if (RunDirector.Instance != null) RunDirector.Instance.ServerTake(this, drop, index, -1, -1, equip: true);
+        }
+
+        [ServerRpc]
+        private void ServerPut(LootDrop drop, int backpackIndex)
+        {
+            if (RunDirector.Instance != null) RunDirector.Instance.ServerPutInContainer(this, drop, backpackIndex);
+        }
+
         /// <summary>Fechar a janela de saque (a revelação para; continua de onde parou ao reabrir).</summary>
         public void RequestStopLoot(LootDrop drop)
         {
@@ -242,34 +268,53 @@ namespace Game.Net
         [Server]
         public void ServerOnDamaged() => _damaged = true;
 
+        // Recursos moram no armazenamento (PlayerEquipment), como itens da grade. Aqui fica só o espelho em
+        // contagens (_inventory e _bag), usado no HUD, no valor de extração e na telemetria.
+        private PlayerEquipment Equipment => _equipment != null ? _equipment : _equipment = GetComponent<PlayerEquipment>();
+        private PlayerEquipment _equipment;
+
+        /// <summary>Guarda o recurso no armazenamento. Devolve quanto coube.</summary>
         [Server]
-        public void ServerAdd(ItemId item, int count)
+        public int ServerAdd(ItemId item, int count)
         {
+            if (Equipment != null) return Equipment.ServerAddResource(item, count);
             _inventory.Add(item, count);
             Sync();
+            return count;
         }
 
         [Server]
         public void ServerAddAll(int[] counts)
         {
-            _inventory.AddAll(counts);
-            Sync();
+            for (int i = 0; i < counts.Length; i++)
+                if (counts[i] > 0) ServerAdd((ItemId)i, counts[i]);
         }
 
         [Server]
         public bool ServerRemove(ItemId item)
         {
+            if (Equipment != null) return Equipment.ServerRemoveResource(item, 1);
             bool ok = _inventory.Remove(item);
             if (ok) Sync();
             return ok;
         }
 
+        /// <summary>Tira todos os recursos do armazenamento (os do bolso mágico ficam).</summary>
         [Server]
         public int[] ServerTakeAll()
         {
+            if (Equipment != null) return Equipment.ServerTakeResources();
             int[] all = _inventory.TakeAll();
             Sync();
             return all;
+        }
+
+        /// <summary>Chamado pelo PlayerEquipment a cada mudança: atualiza o espelho das contagens.</summary>
+        [Server]
+        public void ServerSyncResources(int[] counts)
+        {
+            for (int i = 0; i < _inventory.Counts.Length; i++) _inventory.Counts[i] = i < counts.Length ? counts[i] : 0;
+            Sync();
         }
 
         [Server]
@@ -281,12 +326,10 @@ namespace Game.Net
             _health.RefreshMotor();
         }
 
-        /// <summary>Partida nova: mochila vazia, jogando.</summary>
+        /// <summary>Andar novo: volta a jogar. O que carrega é decidido pelo RunDirector (quem extraiu mantém).</summary>
         [Server]
         public void ServerReset()
         {
-            _inventory.TakeAll();
-            Sync();
             ServerSetStatus(RunStatus.Playing);
         }
 

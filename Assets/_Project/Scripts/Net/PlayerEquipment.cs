@@ -87,21 +87,29 @@ namespace Game.Net
         }
 
         /// <summary>
-        /// Kit inicial (provisório até existir base/estoque): espada, armadura média, botas, lanterna, bolsa com
-        /// 2 espaços (2 poções e 1 pergaminho), mochila e bolso. Na mochila vai um cajado para quem quiser trocar.
+        /// Kit inicial (provisório até existir base/estoque): espada, armadura média, botas, lanterna, bolsa de
+        /// utilidades com 2 espaços (2 poções e 1 pergaminho) e bolso. SEM mochila: o armazenamento começa pequeno
+        /// (4x2) e cresce quando acha uma. Um cajado vai no armazenamento para quem quiser trocar.
+        /// Com <paramref name="keepPocket"/>, o bolso mágico e o que está nele continuam (morte).
         /// </summary>
         [Server]
-        public void ServerGiveStartingKit()
+        public void ServerGiveStartingKit(bool keepPocket = false)
         {
             ItemCatalog c = Catalog;
+            ItemStack pocketItem = _loadout.Get(EquipSlot.BolsoMagico);
+            var pocket = new List<ItemStack>(_loadout.Pocket);
             _loadout.Clear();
             _loadout.Equipped[(int)EquipSlot.Arma] = c.Stack("espada_escudo", Rarity.Comum);
             _loadout.Equipped[(int)EquipSlot.Armadura] = c.Stack("armadura_media", Rarity.Comum);
             _loadout.Equipped[(int)EquipSlot.Botas] = c.Stack("botas_comuns", Rarity.Comum);
             _loadout.Equipped[(int)EquipSlot.Reliquia] = c.Stack("lanterna", Rarity.Comum);
             _loadout.Equipped[(int)EquipSlot.Bolsa] = c.Stack("bolsa", Rarity.Incomum);
-            _loadout.Equipped[(int)EquipSlot.Mochila] = c.Stack("mochila", Rarity.Comum);
             _loadout.Equipped[(int)EquipSlot.BolsoMagico] = c.Stack("bolso_magico", Rarity.Comum);
+            if (keepPocket && !pocketItem.IsEmpty)
+            {
+                _loadout.Equipped[(int)EquipSlot.BolsoMagico] = pocketItem;
+                _loadout.Pocket.AddRange(pocket);
+            }
             _loadout.Bag[0] = c.Stack("pocao_vida", Rarity.Comum, 2);
             _loadout.Bag[1] = c.Stack("pergaminho_fogo", Rarity.Comum, 1);
             _loadout.PlaceInBackpack(c.Stack("cajado", Rarity.Comum));
@@ -250,7 +258,7 @@ namespace Game.Net
             if (!CanChange() || backpackIndex < 0 || backpackIndex >= _loadout.Backpack.Count) return;
             ItemStack item = _loadout.Backpack[backpackIndex];
             _loadout.Backpack.RemoveAt(backpackIndex);
-            ServerSpawnLoose(new List<LootEntry> { LootEntry.OfItem(item) }, "item largado");
+            ServerSpawnLoose(new List<LootEntry> { ToEntry(item) }, "item largado");
             ServerApply();
         }
 
@@ -260,10 +268,45 @@ namespace Game.Net
         {
             if (_loadout.LastOverflow.Count == 0) return;
             var entries = new List<LootEntry>();
-            foreach (ItemStack s in _loadout.LastOverflow) entries.Add(LootEntry.OfItem(s));
+            foreach (ItemStack s in _loadout.LastOverflow) entries.Add(ToEntry(s));
             _loadout.LastOverflow.Clear();
             ServerSpawnLoose(entries, "itens que não couberam");
-            Notice("Mochila cheia: o que não coube ficou no chão");
+            Notice("Armazenamento cheio: o que não coube ficou no chão");
+        }
+
+        /// <summary>Item da grade para linha de contêiner (recurso volta a ser linha de recurso).</summary>
+        public LootEntry ToEntry(ItemStack s)
+        {
+            ItemDefinition d = Def(s);
+            return d != null && d.Kind == ItemKind.Recurso ? LootEntry.OfResource(d.Resource, s.Count) : LootEntry.OfItem(s.At(0, 0));
+        }
+
+        /// <summary>Ctrl+clique no saque: equipa direto. O que saiu e não coube volta em <paramref name="displaced"/>.</summary>
+        [Server]
+        public bool ServerEquipDirect(ItemStack item, out ItemStack displaced)
+        {
+            displaced = ItemStack.Empty;
+            if (!CanChange()) return false;
+            if (!_loadout.EquipDirect(item, out displaced, out string error))
+            {
+                Notice($"Não deu para equipar: {error}");
+                return false;
+            }
+            DropOverflow();
+            ServerApply();
+            Log("equipar do saque");
+            return true;
+        }
+
+        /// <summary>Shift+clique com saque aberto: tira do armazenamento para guardar no contêiner.</summary>
+        [Server]
+        public bool ServerTakeForContainer(int backpackIndex, out LootEntry entry)
+        {
+            entry = default;
+            if (!CanChange() || !_loadout.TakeFromBackpack(backpackIndex, out ItemStack item)) return false;
+            entry = ToEntry(item);
+            ServerApply();
+            return true;
         }
 
         private void ServerSpawnLoose(List<LootEntry> entries, string label)
@@ -317,6 +360,50 @@ namespace Game.Net
             return list;
         }
 
+        /// <summary>
+        /// Morte: tira tudo (equipamento, bolsa de utilidades e armazenamento) e devolve a lista para virar o
+        /// contêiner do corpo. O bolso mágico e o que está nele ficam. Depois veste o kit inicial.
+        /// </summary>
+        [Server]
+        public List<ItemStack> ServerTakeEverything()
+        {
+            var list = new List<ItemStack>(_loadout.Backpack);
+            for (int i = 0; i < Loadout.SlotCount; i++)
+                if (i != (int)EquipSlot.BolsoMagico && !_loadout.Equipped[i].IsEmpty) list.Add(_loadout.Equipped[i].At(0, 0));
+            foreach (ItemStack s in _loadout.Bag)
+                if (!s.IsEmpty) list.Add(s.At(0, 0));
+            ServerGiveStartingKit(keepPocket: true);
+            return list;
+        }
+
+        // ---------- Recursos ----------
+
+        [Server]
+        public int ServerAddResource(ItemId id, int count, int x = -1, int y = -1)
+        {
+            if (_loadout == null) return 0;
+            int added = _loadout.AddResource(id, count, x, y);
+            if (added > 0) ServerApply();
+            return added;
+        }
+
+        [Server]
+        public bool ServerRemoveResource(ItemId id, int count)
+        {
+            if (_loadout == null || !_loadout.RemoveResource(id, count)) return false;
+            ServerApply();
+            return true;
+        }
+
+        [Server]
+        public int[] ServerTakeResources()
+        {
+            if (_loadout == null) return new int[LootSettings.ItemCount];
+            int[] counts = _loadout.TakeAllResources();
+            ServerApply();
+            return counts;
+        }
+
         /// <summary>Copia o Loadout para as SyncLists e manda os números ao motor e à vida.</summary>
         [Server]
         public void ServerApply()
@@ -328,6 +415,7 @@ namespace Game.Net
             EquipStats stats = _loadout.Stats();
             _motor.ServerSetEquipStats(stats);
             _health.ServerSetBonusHealth(stats.BonusHealth);
+            if (_run != null) _run.ServerSyncResources(_loadout.ResourceCounts());
         }
 
         private static void Copy(SyncList<ItemStack> target, IReadOnlyList<ItemStack> source)

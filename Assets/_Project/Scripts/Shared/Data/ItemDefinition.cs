@@ -35,6 +35,9 @@ namespace Game.Shared
         [Header("Relíquia")]
         public RelicAbility RelicAbility;
 
+        [Header("Recurso")]
+        [Tooltip("Qual recurso este item representa (ouro, osso...). Só vale para Kind = Recurso.")] public ItemId Resource;
+
         [Header("Consumível")]
         public ConsumableEffect Effect;
         public int MaxStack = 3;

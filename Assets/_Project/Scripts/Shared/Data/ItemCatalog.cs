@@ -50,6 +50,15 @@ namespace Game.Shared
             return c;
         }
 
+        private static void AddResource(List<ItemDefinition> list, ItemId id, string key, int maxStack, string description)
+        {
+            ItemDefinition d = ItemDefinition.Make(key, LootSettings.Name(id), ItemKind.Recurso);
+            d.Resource = id;
+            d.MaxStack = maxStack;
+            d.Description = description;
+            list.Add(d);
+        }
+
         public static List<ItemDefinition> DefaultItems()
         {
             var list = new List<ItemDefinition>();
@@ -101,12 +110,12 @@ namespace Game.Shared
             bell.Description = "E: revela os monstros por perto por alguns segundos.";
             list.Add(bell);
 
-            ItemDefinition bag = ItemDefinition.Make("bolsa", "Bolsa de consumíveis", ItemKind.Bolsa);
+            ItemDefinition bag = ItemDefinition.Make("bolsa", "Bolsa de utilidades", ItemKind.Bolsa);
             bag.Description = "Raridade = espaços nas teclas 1 a 5.";
             list.Add(bag);
 
             ItemDefinition backpack = ItemDefinition.Make("mochila", "Mochila", ItemKind.Mochila);
-            backpack.Description = "Raridade = capacidade.";
+            backpack.Description = "Aumenta o armazenamento. Raridade = mais casas.";
             list.Add(backpack);
 
             ItemDefinition pocket = ItemDefinition.Make("bolso_magico", "Bolso mágico", ItemKind.BolsoMagico);
@@ -125,6 +134,14 @@ namespace Game.Shared
             scroll.MaxStack = 2;
             scroll.Description = "Lança uma bola de fogo no cursor (uso único).";
             list.Add(scroll);
+
+            // Recursos viram itens de 1x1 que empilham (no fim da lista: os índices de cima vão pela rede).
+            AddResource(list, ItemId.Gold, "ouro", 200, "Moeda. Ocupa espaço no armazenamento; 200 por casa.");
+            AddResource(list, ItemId.Bone, "osso", 20, "Material.");
+            AddResource(list, ItemId.Iron, "ferro", 20, "Material.");
+            AddResource(list, ItemId.Crystal, "cristal", 10, "Material raro.");
+            AddResource(list, ItemId.Key, "chave", 1, "Abre a sala do Tesouro.");
+            AddResource(list, ItemId.Sigil, "olho_hidra", 1, "No altar da sala de Combate, invoca as Falsas Hidras.");
 
             return list;
         }

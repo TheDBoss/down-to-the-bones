@@ -391,7 +391,7 @@ namespace Game.Net
 
             bool dodging = _dodgeTicksLeft > 0;
             // Direito: habilidade da arma. Espada: bloqueio. Cajado: Barreira (provisória, mesmo efeito frontal).
-            _blocking = input.Block && !dodging;
+            _blocking = input.Block && !dodging && !_stats.Unarmed; // de mão vazia não bloqueia
 
             // Espaço: esquiva das botas (sem botas, sem esquiva). Botas melhores recarregam mais rápido.
             if (input.Dodge && _stats.HasBoots && !_blocking && DodgeRules.CanStart(_dodgeTicksLeft, _dodgeCooldownTicks))

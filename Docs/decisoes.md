@@ -110,4 +110,12 @@ Ver `Docs/ideias-noturnas.md`:
   - Capturas automáticas: cliente com janela e `-botmove -uishots <pasta> -uishotsquit` (componente `UiShots`, só existe com esse argumento).
 - **Inventário em grade (16/12, pedido do Luiz):** mochila e saque em grade estilo Rob Run. Tamanhos de teste em `GridRules` (arma 2x1, armadura e mochila 2x2, botas 1x2, resto 1x1; um item pode mudar no asset, campos GridW/GridH). Grade da mochila: sem mochila 3x2, Comum 4x3, Incomum 5x3, Raro 5x4, Épico+ 6x4. A posição fica no próprio `ItemStack` (X, Y) e o servidor confere tudo (`Loadout.Fits`).
   - Mouse: arrastar move dentro da grade, equipa (soltar na linha do equipamento), põe na bolsa ou no bolso mágico, pega do saque na casa escolhida, e largar fora das folhas joga no chão. Shift+clique passa rápido (saque → mochila, mochila → equipa, equipado/bolsa/bolso → mochila).
-  - Recursos (ouro, osso, ferro, cristal) continuam fora da grade, como contadores. Itens ainda não giram (sem tecla de rotação).
+  - Itens ainda não giram (sem tecla de rotação).
+- **Correções do inventário (16/12, pedido do Luiz):**
+  - Nomes: a grade é o **Armazenamento**; o item que aumenta a grade é a **Mochila**; a bolsa das teclas 1-5 é a **Bolsa de utilidades**.
+  - Tamanhos: armas 1x2, armadura e mochila 2x2, o resto 1x1 (botas, relíquia, bolsa, bolso mágico, consumíveis, recursos).
+  - Armazenamento: sem mochila 4x2 (o personagem começa assim); mochila Comum 5x3, Incomum 6x3, Raro 6x4, Épico+ 7x4.
+  - Tudo sai do equipamento, inclusive arma (mão vazia = soco a 35% do dano, sem bloqueio) e mochila. Se algo não couber depois da troca, nada muda.
+  - Recursos são itens da grade (`ItemKind.Recurso`, 1x1, empilham: ouro 200, osso e ferro 20, cristal 10, chave e Olho 1). `PlayerRun` só espelha as contagens. Pegar recurso pega o que couber; o resto fica no contêiner.
+  - Ctrl+clique equipa direto (do armazenamento ou do saque; o que sai e não cabe volta para o contêiner). Shift+clique com saque aberto passa entre armazenamento e contêiner; sem saque, equipa.
+  - Andar novo: quem extraiu desce com tudo; quem não extraiu recebe o kit. Morte = perde tudo (equipamento, bolsa e armazenamento viram o corpo), só o bolso mágico fica; renasce com o kit. Isso troca a regra de 14/12 (morte por monstro mantinha o equipamento), pela fala do Luiz de 16/12.

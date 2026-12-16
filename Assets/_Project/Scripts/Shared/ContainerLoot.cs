@@ -102,7 +102,7 @@ namespace Game.Shared
             List<int> consumables = catalog.OfKind(ItemKind.Consumivel);
             var gear = new List<int>();
             for (int i = 0; i < catalog.Items.Length; i++)
-                if (catalog.Items[i] != null && catalog.Items[i].Kind != ItemKind.Consumivel) gear.Add(i);
+                if (catalog.Items[i] != null && catalog.Items[i].Kind != ItemKind.Consumivel && catalog.Items[i].Kind != ItemKind.Recurso) gear.Add(i);
             for (int k = 0; k < rolls; k++)
             {
                 bool consumable = consumables.Count > 0 && (gear.Count == 0 || rng.NextDouble() < 0.45);

@@ -6,30 +6,32 @@ namespace Game.Shared
 {
     /// <summary>
     /// Grade de inventário (estilo Rob Run): cada item ocupa um retângulo de casas. Regras puras, usadas pelo
-    /// servidor (Loadout) e pelo cliente (desenho e arrastar). Tamanhos de teste combinados com o Luiz (16/12):
-    /// armas 2x1, armadura e mochila 2x2, botas 1x2, o resto 1x1. Um item pode trocar o padrão no próprio asset.
+    /// servidor (Loadout) e pelo cliente (desenho e arrastar). Tamanhos definidos pelo Luiz (16/12):
+    /// armas 1x2 (em pé), armadura e mochila 2x2, o resto 1x1 (botas, relíquia, bolsa, bolso, consumíveis, recursos). Um item pode trocar o padrão no próprio asset.
     /// </summary>
     public static class GridRules
     {
         public static Vector2Int Size(ItemKind kind) => kind switch
         {
-            ItemKind.Arma => new Vector2Int(2, 1),
+            ItemKind.Arma => new Vector2Int(1, 2),
             ItemKind.Armadura => new Vector2Int(2, 2),
             ItemKind.Mochila => new Vector2Int(2, 2),
-            ItemKind.Botas => new Vector2Int(1, 2),
             _ => new Vector2Int(1, 1),
         };
 
-        /// <summary>Grade da mochila: sem mochila 3x2; Comum 4x3; Incomum 5x3; Raro 5x4; Épico ou mais 6x4.</summary>
+        /// <summary>
+        /// Grade do armazenamento: sem mochila 4x2 (só os bolsos da roupa); mochila Comum 5x3; Incomum 6x3;
+        /// Raro 6x4; Épico ou mais 7x4.
+        /// </summary>
         public static Vector2Int Backpack(bool hasBackpack, Rarity r)
         {
-            if (!hasBackpack) return new Vector2Int(3, 2);
+            if (!hasBackpack) return new Vector2Int(4, 2);
             return RarityRules.PowerTier(r) switch
             {
-                0 => new Vector2Int(4, 3),
-                1 => new Vector2Int(5, 3),
-                2 => new Vector2Int(5, 4),
-                _ => new Vector2Int(6, 4),
+                0 => new Vector2Int(5, 3),
+                1 => new Vector2Int(6, 3),
+                2 => new Vector2Int(6, 4),
+                _ => new Vector2Int(7, 4),
             };
         }
 

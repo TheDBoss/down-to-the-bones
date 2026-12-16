@@ -26,6 +26,8 @@ namespace Game.Shared
         Mochila = 5,
         BolsoMagico = 6,
         Consumivel = 7,
+        /// <summary>Ouro, osso, ferro, cristal, chave, Olho da Hidra: empilham e ocupam casa na grade.</summary>
+        Recurso = 8,
     }
 
     /// <summary>Espaços de equipamento. Consumíveis não têm espaço próprio: vão para a bolsa (1–5).</summary>
@@ -242,7 +244,7 @@ namespace Game.Shared
                 ItemKind.BolsoMagico => EquipSlot.BolsoMagico,
                 _ => EquipSlot.Arma,
             };
-            return kind != ItemKind.Consumivel;
+            return kind != ItemKind.Consumivel && kind != ItemKind.Recurso;
         }
 
         /// <summary>
@@ -254,6 +256,13 @@ namespace Game.Shared
             if (item.IsEmpty) return false;
             item = item.At(0, 0);
             ItemDefinition def = DefOf(item);
+            if (def != null && def.Kind == ItemKind.Recurso)
+            {
+                Snapshot before = Save();
+                if (AddResource(def.Resource, item.Count, x, y) == item.Count) return true;
+                Restore(before);
+                return false;
+            }
             if (def != null && def.Kind == ItemKind.Consumivel && x < 0)
             {
                 for (int i = 0; i < BagSlots; i++)
@@ -310,7 +319,7 @@ namespace Game.Shared
                 return false;
             }
 
-            SlotFor(def.Kind, out EquipSlot slot);
+            if (!SlotFor(def.Kind, out EquipSlot slot)) { error = "isso não se equipa"; return false; }
             ItemStack old = Equipped[(int)slot];
             Backpack.RemoveAt(index);
             Equipped[(int)slot] = item.At(0, 0);
@@ -319,25 +328,92 @@ namespace Game.Shared
                 // Sem espaço para o que saiu: desfaz.
                 Equipped[(int)slot] = old;
                 Backpack.Insert(index, item);
-                error = "sem espaço na mochila para trocar";
+                error = "sem espaço no armazenamento para trocar";
                 return false;
             }
             TrimAfterContainerChange();
             return true;
         }
 
-        /// <summary>Tira um equipamento e põe na mochila (na casa pedida ou na primeira livre). A arma não fica vazia.</summary>
+        /// <summary>
+        /// Ctrl+clique no saque: equipa direto o item de fora. O que estava no espaço vai para o armazenamento; se não
+        /// couber, sai em <paramref name="displaced"/> (o servidor devolve ao contêiner). Consumível vai para a bolsa
+        /// de utilidades e recurso para o armazenamento, como um item achado.
+        /// </summary>
+        public bool EquipDirect(ItemStack item, out ItemStack displaced, out string error)
+        {
+            displaced = ItemStack.Empty;
+            error = null;
+            ItemDefinition def = DefOf(item);
+            if (def == null) { error = "item desconhecido"; return false; }
+            if (!SlotFor(def.Kind, out EquipSlot slot))
+            {
+                if (AddFound(item)) return true;
+                error = "sem espaço";
+                return false;
+            }
+            ItemStack old = Equipped[(int)slot];
+            Equipped[(int)slot] = item.At(0, 0);
+            TrimAfterContainerChange();
+            if (!old.IsEmpty && !PlaceInBackpack(old)) displaced = old.At(0, 0);
+            return true;
+        }
+
+        /// <summary>Tira um item do armazenamento (para guardar num contêiner).</summary>
+        public bool TakeFromBackpack(int index, out ItemStack item)
+        {
+            item = ItemStack.Empty;
+            if (index < 0 || index >= Backpack.Count) return false;
+            item = Backpack[index].At(0, 0);
+            Backpack.RemoveAt(index);
+            return true;
+        }
+
+        /// <summary>
+        /// Tira um equipamento e põe no armazenamento (na casa pedida ou na primeira livre). Vale para todos os
+        /// espaços, inclusive arma (fica de mão vazia) e mochila (a grade encolhe). Se algo não couber depois da
+        /// troca, nada muda e devolve "sem espaço".
+        /// </summary>
         public bool Unequip(EquipSlot slot, out string error, int x = -1, int y = -1)
         {
             error = null;
             ItemStack item = Equipped[(int)slot];
             if (item.IsEmpty) { error = "espaço vazio"; return false; }
-            if (slot == EquipSlot.Arma) { error = "precisa de uma arma"; return false; }
-            if (slot == EquipSlot.Mochila) { error = "a mochila não sai"; return false; }
-            if (!PlaceInBackpack(item, x, y)) { error = "mochila cheia"; return false; }
+            Snapshot before = Save();
             Equipped[(int)slot] = ItemStack.Empty;
-            TrimAfterContainerChange();
+            List<ItemStack> overflow = TrimAfterContainerChange();
+            if (overflow.Count > 0 || !PlaceInBackpack(item, x, y))
+            {
+                Restore(before);
+                error = "sem espaço no armazenamento";
+                return false;
+            }
             return true;
+        }
+
+        private struct Snapshot
+        {
+            public ItemStack[] Equipped, Bag;
+            public List<ItemStack> Backpack, Pocket;
+        }
+
+        private Snapshot Save() => new()
+        {
+            Equipped = (ItemStack[])Equipped.Clone(),
+            Bag = (ItemStack[])Bag.Clone(),
+            Backpack = new List<ItemStack>(Backpack),
+            Pocket = new List<ItemStack>(Pocket),
+        };
+
+        private void Restore(Snapshot s)
+        {
+            Array.Copy(s.Equipped, Equipped, SlotCount);
+            Array.Copy(s.Bag, Bag, MaxBagSlots);
+            Backpack.Clear();
+            Backpack.AddRange(s.Backpack);
+            Pocket.Clear();
+            Pocket.AddRange(s.Pocket);
+            LastOverflow = new List<ItemStack>();
         }
 
         /// <summary>Tira um consumível da bolsa para a mochila.</summary>
@@ -345,7 +421,7 @@ namespace Game.Shared
         {
             error = null;
             if (bagIndex < 0 || bagIndex >= MaxBagSlots || Bag[bagIndex].IsEmpty) { error = "espaço vazio"; return false; }
-            if (!PlaceInBackpack(Bag[bagIndex], x, y)) { error = "mochila cheia"; return false; }
+            if (!PlaceInBackpack(Bag[bagIndex], x, y)) { error = "armazenamento cheio"; return false; }
             Bag[bagIndex] = ItemStack.Empty;
             return true;
         }
@@ -384,7 +460,7 @@ namespace Game.Shared
         {
             error = null;
             if (pocketIndex < 0 || pocketIndex >= Pocket.Count) { error = "item não existe"; return false; }
-            if (!PlaceInBackpack(Pocket[pocketIndex], x, y)) { error = "mochila cheia"; return false; }
+            if (!PlaceInBackpack(Pocket[pocketIndex], x, y)) { error = "armazenamento cheio"; return false; }
             Pocket.RemoveAt(pocketIndex);
             return true;
         }
@@ -428,11 +504,108 @@ namespace Game.Shared
                 if (!PlaceInBackpack(s)) overflow.Add(s.At(0, 0));
             while (Pocket.Count > PocketSlots)
             {
-                overflow.Add(Pocket[^1]);
+                if (!PlaceInBackpack(Pocket[^1])) overflow.Add(Pocket[^1]);
                 Pocket.RemoveAt(Pocket.Count - 1);
             }
             LastOverflow = overflow;
             return overflow;
+        }
+
+        // ---------- Recursos (ouro, osso...) como itens da grade ----------
+
+        /// <summary>Índice no catálogo do item que representa o recurso (-1 se o catálogo não tiver).</summary>
+        public int ResourceDef(ItemId id)
+        {
+            ItemDefinition[] items = _catalog.Items;
+            for (int i = 0; i < items.Length; i++)
+                if (items[i] != null && items[i].Kind == ItemKind.Recurso && items[i].Resource == id) return i;
+            return -1;
+        }
+
+        /// <summary>Quanto do recurso o jogador carrega (armazenamento + bolso mágico).</summary>
+        public int CountResource(ItemId id)
+        {
+            int def = ResourceDef(id), n = 0;
+            if (def < 0) return 0;
+            foreach (ItemStack s in Backpack) if (s.Def == def) n += s.Count;
+            foreach (ItemStack s in Pocket) if (s.Def == def) n += s.Count;
+            return n;
+        }
+
+        /// <summary>Quantidades de todos os recursos (índice = <see cref="ItemId"/>).</summary>
+        public int[] ResourceCounts()
+        {
+            var counts = new int[LootSettings.ItemCount];
+            for (int i = 0; i < counts.Length; i++) counts[i] = CountResource((ItemId)i);
+            return counts;
+        }
+
+        /// <summary>
+        /// Guarda o recurso: completa as pilhas que já existem e abre pilhas novas em casas livres. Devolve quanto
+        /// coube (o resto fica onde estava).
+        /// </summary>
+        public int AddResource(ItemId id, int count, int x = -1, int y = -1)
+        {
+            int def = ResourceDef(id);
+            if (def < 0 || count <= 0) return 0;
+            int max = Mathf.Clamp(_catalog.Get(def).MaxStack, 1, 255), added = 0;
+            for (int i = 0; i < Backpack.Count && count > 0; i++)
+            {
+                ItemStack s = Backpack[i];
+                if (s.Def != def || s.Count >= max) continue;
+                int n = Mathf.Min(count, max - s.Count);
+                Backpack[i] = new ItemStack(def, s.Rarity, s.Count + n).At(s.X, s.Y);
+                count -= n;
+                added += n;
+            }
+            while (count > 0)
+            {
+                int n = Mathf.Min(count, max);
+                if (!PlaceInBackpack(new ItemStack(def, Rarity.Comum, n), x, y)) break;
+                x = y = -1;
+                count -= n;
+                added += n;
+            }
+            return added;
+        }
+
+        /// <summary>Gasta o recurso (primeiro do armazenamento, depois do bolso). False se não tiver o bastante.</summary>
+        public bool RemoveResource(ItemId id, int count = 1)
+        {
+            if (count <= 0) return true;
+            if (CountResource(id) < count) return false;
+            int def = ResourceDef(id);
+            count = TakeFrom(Backpack, def, count);
+            TakeFrom(Pocket, def, count);
+            return true;
+        }
+
+        private static int TakeFrom(List<ItemStack> list, int def, int count)
+        {
+            for (int i = list.Count - 1; i >= 0 && count > 0; i--)
+            {
+                ItemStack s = list[i];
+                if (s.Def != def) continue;
+                int n = Mathf.Min(count, s.Count);
+                count -= n;
+                if (n >= s.Count) list.RemoveAt(i);
+                else list[i] = new ItemStack(def, s.Rarity, s.Count - n).At(s.X, s.Y);
+            }
+            return count;
+        }
+
+        /// <summary>Tira todos os recursos do armazenamento (o bolso mágico protege os dele). Devolve as quantidades.</summary>
+        public int[] TakeAllResources()
+        {
+            var counts = new int[LootSettings.ItemCount];
+            for (int i = Backpack.Count - 1; i >= 0; i--)
+            {
+                ItemDefinition d = DefOf(Backpack[i]);
+                if (d == null || d.Kind != ItemKind.Recurso) continue;
+                counts[(int)d.Resource] += Backpack[i].Count;
+                Backpack.RemoveAt(i);
+            }
+            return counts;
         }
 
         /// <summary>O que sobrou na última troca de recipiente (o servidor larga no chão).</summary>
@@ -455,6 +628,10 @@ namespace Game.Shared
         public RelicAbility RelicAbility;
         public float RelicMultiplier;
         public bool HasBoots;
+        /// <summary>Sem arma equipada: soco fraco.</summary>
+        public bool Unarmed;
+
+        public const float UnarmedMultiplier = 0.35f;
 
         /// <summary>Sem nada aplicado ainda (antes do servidor mandar): espada, sem bônus, com esquiva.</summary>
         public static EquipStats Default => new()
@@ -472,6 +649,12 @@ namespace Game.Shared
             {
                 s.Weapon = weapon.Weapon;
                 s.WeaponMultiplier = RarityRules.Multiplier(l.Get(EquipSlot.Arma).Rarity);
+            }
+            else
+            {
+                // Mão vazia: soco fraco (usa o golpe da espada com dano bem menor, sem bloqueio útil).
+                s.Unarmed = true;
+                s.WeaponMultiplier = UnarmedMultiplier;
             }
             ItemDefinition armor = l.DefOf(EquipSlot.Armadura);
             if (armor != null)
