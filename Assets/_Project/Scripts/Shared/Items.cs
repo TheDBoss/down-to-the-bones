@@ -71,6 +71,8 @@ namespace Game.Shared
             Def = (short)def;
             Rarity = rarity;
             Count = (byte)Mathf.Clamp(count, 0, 255);
+            X = 0;
+            Y = 0;
         }
 
         public ItemStack At(int x, int y)
