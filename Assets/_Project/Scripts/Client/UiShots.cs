@@ -50,26 +50,45 @@ namespace Game.Client
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-uishotsquit") >= 0) Application.Quit();
         }
 
+        // O bot pega tudo assim que o primeiro item aparece, então as fotos seguem o estado do saque
+        // (girando: revelação em andamento; revelado: primeiro item à mostra), não um tempo fixo.
+        private bool _spinShot, _busy;
+
         private void Update()
         {
-            if (_lootTaken || !InventoryScreen.LootOpen) return;
-            _lootTaken = true;
-            StartCoroutine(LootShots());
+            if (_lootTaken || _busy || !InventoryScreen.LootOpen || PlayerEquipment.Local == null) return;
+            LootDrop drop = null;
+            foreach (LootDrop d in LootDrop.All)
+                if (d != null && !d.Taken && d.Looter == PlayerEquipment.Local.OwnerId) { drop = d; break; }
+            if (drop == null) return;
+            if (!_spinShot && drop.IsRevealing && drop.RevealedCount == 0 && drop.RevealProgress(FishNet.InstanceFinder.TimeManager.Tick) > 0.35f)
+            {
+                _spinShot = true;
+                StartCoroutine(Take("saque-girando", false));
+            }
+            else if (drop.RevealedCount > 0)
+            {
+                _lootTaken = true;
+                StartCoroutine(Take("saque-revelado", true));
+            }
         }
 
-        private IEnumerator LootShots()
+        private IEnumerator Take(string name, bool last)
         {
-            yield return new WaitForSeconds(0.6f);
-            yield return Shot("saque-girando");
-            yield return new WaitForSeconds(2.5f);
-            yield return Shot("saque-revelado");
+            _busy = true;
+            yield return Shot(name);
+            _busy = false;
+            if (last) _lootTaken = true;
         }
 
         private IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
-            string path = Path.Combine(_dir, $"ui-{name}.png");
-            ScreenCapture.CaptureScreenshot(path);
+            // Caminho absoluto e gravação direta: no player, CaptureScreenshot com caminho relativo não grava na pasta pedida.
+            string path = Path.GetFullPath(Path.Combine(_dir, $"ui-{name}.png"));
+            Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
             Debug.Log($"[UiShots] {path}");
             yield return null;
         }

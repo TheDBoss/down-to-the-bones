@@ -118,6 +118,7 @@ namespace Game.Client
         {
             PlayerEquipment eq = PlayerEquipment.Local;
             if (eq == null || (!_open && _loot == null)) return;
+            GUI.depth = -20; // na frente de tudo: HUD, nomes e números de dano
             InkUi.Begin();
             _hasHover = false;
 
@@ -131,7 +132,8 @@ namespace Game.Client
             if (_loot != null) DrawLoot(eq, x + 400f + SheetGap + 460f + SheetGap, y + 32f);
             DrawDetail(eq, detail);
 
-            InkUi.Text(new Rect(x, InkUi.H - 44f, InkUi.W - 2f * x, 26f),
+            // Dicas acima das folhas: embaixo ficariam por cima da barra de habilidades.
+            InkUi.Text(new Rect(x, y - 40f, InkUi.W - 2f * x, 26f),
                 "<b>Tab</b> fechar     <b>Clique</b> equipa ou tira     <b>Shift+clique</b> larga     <b>Clique no saque</b> pega",
                 InkUi.BodyS, InkUi.Bone, null, true);
             InkUi.End();
@@ -155,10 +157,10 @@ namespace Game.Client
                 ItemDefinition def = eq.Def(s);
                 var cell = new Rect(sheet.x + 28f, y, 60f, 60f);
                 if (Cell(cell, s, def, false, false) && !s.IsEmpty) eq.RequestUnequip((EquipSlot)i);
-                if (SlotKeys[i] != null) InkUi.Key(cell.xMax - 14f, cell.y - 9f, SlotKeys[i]);
-
                 float tx = cell.xMax + 18f, tw = sheet.xMax - 26f - tx;
                 InkUi.Text(new Rect(tx, y, tw, 18f), SlotNames[i], InkUi.CapsXS, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.7f), TextAnchor.MiddleLeft);
+                // Tecla ao lado do nome do espaço (no canto do quadrado ela cobria o nome).
+                if (SlotKeys[i] != null) InkUi.Key(tx + InkUi.Width(SlotNames[i], InkUi.CapsXS) + 8f, y - 2f, SlotKeys[i]);
                 if (s.IsEmpty)
                 {
                     InkUi.Text(new Rect(tx, y + 20f, tw, 24f), "vazio", InkUi.Italic, new Color(InkUi.Ink.r, InkUi.Ink.g, InkUi.Ink.b, 0.6f));

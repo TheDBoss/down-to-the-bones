@@ -79,6 +79,7 @@ namespace Game.Client
 
         private void OnGUI()
         {
+            GUI.depth = -10; // menu acima dos números de dano e barras do mundo (depth menor = na frente)
             InkUi.Begin();
             DrawNamePlates();
             if ((NetworkBootstrap.CommandLineStarts && !_inGameMenu) || (Connected && !_inGameMenu))

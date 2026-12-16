@@ -133,7 +133,7 @@ namespace Game.Client
             float ly = y + 50f;
             if (lines == 0)
             {
-                InkUi.Text(new Rect(x + 14f, ly, w - 28f, 24f), "vazia", InkUi.Italic, InkUi.Ink);
+                InkUi.Text(new Rect(x + 14f, ly, w - 28f, 24f), eq != null && eq.Backpack.Count > 0 ? "sem recursos" : "vazia", InkUi.Italic, InkUi.Ink);
                 ly += 24f;
             }
             for (int i = 0; i < counts.Length; i++)

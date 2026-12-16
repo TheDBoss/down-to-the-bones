@@ -148,7 +148,9 @@ namespace Game.Client
             Color frame = active ? InkUi.Blood : item.IsEmpty ? InkUi.Ink : InkUi.RarityInk(item.Rarity);
             InkUi.Paper(r, 1f, frame, item.IsEmpty && !active ? 2f : 3f);
             if (active) InkUi.Hatch(r, new Color(InkUi.Blood.r, InkUi.Blood.g, InkUi.Blood.b, 0.25f));
-            InkUi.Text(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), name, plain ? InkUi.CapsXS : InkUi.Small, InkUi.Ink);
+            // Em recarga só o número aparece: o nome vazava pelas bordas da etiqueta.
+            if (cooldown <= 0.05f || maxCooldown <= 0f)
+                InkUi.Text(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), name, plain ? InkUi.CapsXS : InkUi.Small, InkUi.Ink);
             Cooldown(r, cooldown, maxCooldown, 24);
             InkUi.Key(r.x - 9f, r.y - 11f, key);
         }
