@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using Game.Shared;
 using UnityEditor;
@@ -24,6 +24,8 @@ namespace Game.Editor
         private const string OwnChestFbx = "Assets/_Project/Art/Models/Chest/SM_Chest_Dark.fbx";
         private const string OwnChestAlbedo = "Assets/_Project/Art/Models/Chest/SM_Chest_Dark_albedo.png";
         private const string OwnChestMat = "Assets/_Project/Art/Models/Chest/M_Chest_Dark.mat";
+        /// <summary>Sala sendo montada usa o kit próprio (DungeonKit) em vez das paredes KayKit.</summary>
+        private static bool _kit;
 
         [MenuItem("Down to the Bones/Fase 0/Gerar salas")]
         public static RoomLibrary BuildAll()
@@ -61,6 +63,7 @@ namespace Game.Editor
         {
             var root = new GameObject($"Room_{t.Id}");
             root.AddComponent<RoomInstance>().TemplateId = t.Id;
+            _kit = DungeonKit.Rooms.Contains(t.Id);
             float w = t.Width * Cell, h = t.Height * Cell;
 
             // Chão: um piso grande por célula e um colisor único.
@@ -108,6 +111,8 @@ namespace Game.Editor
                 case "treasure_b": FillTreasureB(content, w, h); break;
                 case "exit_b": FillExitB(content, w, h); break;
             }
+            if (_kit) DungeonKit.Decorate(t, root.transform);
+            _kit = false;
             return root;
         }
 
@@ -127,6 +132,7 @@ namespace Game.Editor
             // 16 x 16 m: quatro pilares e caixas no meio como cobertura.
             foreach (Vector3 p in new[] { new Vector3(4.5f, 0, 4.5f), new Vector3(11.5f, 0, 4.5f), new Vector3(4.5f, 0, 11.5f), new Vector3(11.5f, 0, 11.5f) })
                 Obstacle(c, "pillar", p, new Vector3(1.5f, WallHeight, 1.5f));
+            // Mesmos colisores de antes; com o kit, o visual vira bloco caído e pilha de caixas em escala real.
             Obstacle(c, "box_large", new Vector3(8f, 0f, 8.8f), new Vector3(1.5f, 1.5f, 1.5f));
             Obstacle(c, "crates_stacked", new Vector3(7.2f, 0f, 7f), new Vector3(2f, 2.2f, 2.2f));
             foreach (Vector3 p in new[] { new Vector3(2f, 0.1f, 2f), new Vector3(14f, 0.1f, 2f), new Vector3(2f, 0.1f, 14f), new Vector3(14f, 0.1f, 14f) })
@@ -295,7 +301,11 @@ namespace Game.Editor
             Transform tr = Child(parent, name);
             tr.localPosition = pos;
             tr.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            Piece("wall", tr, Vector3.zero, 0f, low ? new Vector3(1f, LowWallScale, 1f) : Vector3.one);
+            if (_kit)
+                Piece(low ? "SM_DK_RuinLow" : ((Mathf.RoundToInt(pos.x + pos.z) / 4) % 3 == 1 ? "SM_DK_Wall_B" : "SM_DK_Wall_A"),
+                      tr, Vector3.zero, low ? 180f : 0f, Vector3.one);
+            else
+                Piece("wall", tr, Vector3.zero, 0f, low ? new Vector3(1f, LowWallScale, 1f) : Vector3.one);
             Box(tr, "Colisor", new Vector3(0f, WallHeight / 2f, 0f), new Vector3(Cell, WallHeight, 1f));
             return tr;
         }
@@ -307,8 +317,13 @@ namespace Game.Editor
             float side = (Cell - DoorOpening) / 2f;
             float offset = DoorOpening / 2f + side / 2f;
             var scale = new Vector3(side / 2f, low ? LowWallScale : 1f, 1f); // wall_half tem 2 m, de -2 a 0
-            Piece("wall_half", tr, new Vector3(-DoorOpening / 2f, 0f, 0f), 0f, scale);
-            Piece("wall_half", tr, new Vector3(DoorOpening / 2f, 0f, 0f), 180f, scale);
+            if (_kit)
+                Piece(low ? "SM_DK_RuinLowDoor" : "SM_DK_Doorway", tr, Vector3.zero, 0f, Vector3.one);
+            else
+            {
+                Piece("wall_half", tr, new Vector3(-DoorOpening / 2f, 0f, 0f), 0f, scale);
+                Piece("wall_half", tr, new Vector3(DoorOpening / 2f, 0f, 0f), 180f, scale);
+            }
             Box(tr, "Colisor E", new Vector3(-offset, WallHeight / 2f, 0f), new Vector3(side, WallHeight, 1f));
             Box(tr, "Colisor D", new Vector3(offset, WallHeight / 2f, 0f), new Vector3(side, WallHeight, 1f));
             return tr;
@@ -318,7 +333,10 @@ namespace Game.Editor
         {
             Transform tr = Child(parent, "Canto");
             tr.localPosition = pos;
-            Piece("pillar", tr, Vector3.zero, 0f, low ? new Vector3(0.8f, LowWallScale, 0.8f) : new Vector3(0.8f, 1f, 0.8f));
+            if (_kit)
+                Piece("SM_DK_Corner", tr, Vector3.zero, 0f, low ? new Vector3(0.9f, 0.32f, 0.9f) : Vector3.one);
+            else
+                Piece("pillar", tr, Vector3.zero, 0f, low ? new Vector3(0.8f, LowWallScale, 0.8f) : new Vector3(0.8f, 1f, 0.8f));
             Box(tr, "Colisor", new Vector3(0f, WallHeight / 2f, 0f), new Vector3(1.2f, WallHeight, 1.2f));
         }
 
@@ -398,8 +416,50 @@ namespace Game.Editor
             return go.transform;
         }
 
+        /// <summary>Visual do kit para os obstáculos KayKit (o colisor continua o mesmo). Falso = sem troca.</summary>
+        private static bool KitObstacle(string piece, Transform tr, Vector3 size)
+        {
+            switch (piece)
+            {
+                case "pillar":
+                case "pillar_decorated":
+                    Piece("SM_DK_Pillar", tr, Vector3.zero, 0f, new Vector3(size.x / 1.5f, 1f, size.z / 1.5f));
+                    return true;
+                case "box_large":
+                case "rubble_large":
+                    Piece("SM_DK_FallenBlocks", tr, Vector3.zero, 35f, new Vector3(size.x / 2f, Mathf.Min(1f, size.y / 1.46f), size.z / 2f));
+                    return true;
+                case "crates_stacked":
+                case "box_stacked":
+                    // Pilha de caixas de 0,8 m e um barril de 0,9 m dentro da pegada do colisor.
+                    Piece("SM_DK_Crate", tr, new Vector3(-0.42f, 0f, -0.45f), 5f, Vector3.one);
+                    Piece("SM_DK_Crate", tr, new Vector3(0.42f, 0f, -0.4f), -8f, Vector3.one);
+                    Piece("SM_DK_Crate", tr, new Vector3(0f, 0.8f, -0.42f), 20f, Vector3.one);
+                    Piece("SM_DK_Barrel", tr, new Vector3(-0.35f, 0f, 0.5f), 0f, Vector3.one);
+                    Piece("SM_DK_Barrel", tr, new Vector3(0.4f, 0f, 0.55f), 30f, Vector3.one);
+                    return true;
+                case "barrel_large":
+                    Piece("SM_DK_Barrel", tr, new Vector3(-0.3f, 0f, 0f), 0f, Vector3.one);
+                    Piece("SM_DK_Barrel", tr, new Vector3(0.38f, 0f, 0.2f), 40f, Vector3.one);
+                    Piece("SM_DK_Barrel", tr, new Vector3(0.05f, 0f, -0.5f), 80f, Vector3.one);
+                    return true;
+            }
+            return false;
+        }
+
         private static GameObject Piece(string name, Transform parent, Vector3 localPos, float yaw, Vector3 scale)
         {
+            if (DungeonKit.IsKit(name))
+            {
+                GameObject k = DungeonKit.Instantiate(name, parent);
+                if (k != null)
+                {
+                    k.transform.localPosition = localPos;
+                    k.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                    k.transform.localScale = scale;
+                    return k;
+                }
+            }
             bool ownChest = name.StartsWith("chest");
             GameObject model = ownChest ? AssetDatabase.LoadAssetAtPath<GameObject>(OwnChestFbx) : null;
             if (model == null)
@@ -434,7 +494,7 @@ namespace Game.Editor
             Transform tr = Child(parent, piece);
             tr.localPosition = pos;
             tr.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            Piece(piece, tr, Vector3.zero, 0f, Vector3.one);
+            if (!_kit || !KitObstacle(piece, tr, size)) Piece(piece, tr, Vector3.zero, 0f, Vector3.one);
             Box(tr, "Colisor", new Vector3(0f, size.y / 2f, 0f), size);
         }
 

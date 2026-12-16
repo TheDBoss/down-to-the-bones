@@ -20,7 +20,7 @@ MonoBehaviour:
   FieldOfView: 33.5
   SmoothTime: 0.12
   ZoomStep: 1.5
-  TorchIntensity: 3.2
+  TorchIntensity: 4
   TorchRange: 10
   TorchFlicker: 0.12
-  Ambient: 0.2
+  Ambient: 0.42

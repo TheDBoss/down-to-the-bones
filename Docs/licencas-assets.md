@@ -17,6 +17,7 @@
 | SK_Mercenary (jogador, 3.972 triângulos) | Mesma pipeline do baú + rig por Tools/Blender/rig_humanoid.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 | SK_SkeletonSoldier (esqueleto inimigo, 2.490 triângulos) | Mesma pipeline do baú + rig por Tools/Blender/rig_humanoid.py | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
 | SK_FalseHydra_Brute e SK_FalseHydra_Seer (chefe duplo As Falsas Hidras, 4.000 triângulos cada; Bruta com rig e clipes feitos por script) | Concept FLUX.1 schnell (estilo H), 3D TripoSG e textura Hunyuan3D 2.1 Paint, reduzido com Tools/Blender/bake_lowpoly.py. Ideia inspirada no homebrew "False Hydra" (Goblin Punch, 2014); forma e arte próprias | Do projeto; ver licenças das ferramentas de IA abaixo | 2026-12-15 |
+| Kit de cenário SM_DK_* (19 peças: paredes, canto, pilar, arco de porta, ruínas, entulho, blocos caídos, desnível, borda de chão, ossos, correntes, velas, braseiro, teia, tábuas, barril, caixa; 42 a 324 triângulos) e a textura T_DTB_Palette | Modelo próprio, gerado por script (Tools/Blender/dungeon_kit.py, skill blender-lpm-skill), sem IA | Do projeto, sem licença de terceiro | 2026-12-15 |
 
 ## Ferramentas de IA (geração local, no PC do Luiz)
 

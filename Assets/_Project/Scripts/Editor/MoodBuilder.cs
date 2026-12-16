@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Game.Client;
 using UnityEditor;
 using UnityEngine;
@@ -39,6 +39,9 @@ namespace Game.Editor
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
         }
 
+        /// <summary>Ambiente azul-arroxeado (igual ao DungeonCamera.AmbientColor do jogo).</summary>
+        public static Color AmbientColor => Game.Client.DungeonCamera.AmbientColor;
+
         /// <summary>Luz direcional quase apagada (azulada, de "lua") e ambiente plano bem escuro.</summary>
         public static void ApplyLighting(Light sun)
         {
@@ -52,7 +55,7 @@ namespace Game.Editor
             }
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.75f, 0.85f, 1f) * s.Ambient;
+            RenderSettings.ambientLight = AmbientColor * s.Ambient;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.reflectionIntensity = 0.2f;
             StyleHBuilder.ApplyFog();

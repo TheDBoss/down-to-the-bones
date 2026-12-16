@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -28,6 +28,7 @@ namespace Game.Editor
             {
                 string path = PathOf(r.transform).ToLowerInvariant();
                 if (path.Contains("torch") || path.Contains("tocha")) continue;
+                if (r.sharedMaterial != null && r.sharedMaterial.name == "M_DK_Props") continue; // kit próprio: paleta mestre
                 bool isWood = path.Contains("barrel") || path.Contains("box") || path.Contains("crate") || path.Contains("chest")
                               || path.Contains("table") || path.Contains("trunk") || path.Contains("shelf");
                 Material m = isWood ? wood : stone;
@@ -95,8 +96,12 @@ namespace Game.Editor
                 EditPrefab(path, g => ApplyToCharacter(g, path.Contains("Boss") ? 0.03f : 0.02f));
             }
             var cam = MoodBuilder.LoadOrCreateCameraSettings();
-            cam.Ambient = 0.2f; // um pouco mais claro que o teste (estava escuro demais)
+            cam.Ambient = 0.42f; // sala final de arte: ambiente frio que nunca chega no preto
+            cam.TorchIntensity = 4f; // o jogador é o que mais se lê na tela
             EditorUtility.SetDirty(cam);
+            VolumeProfile profile = Profile();
+            if (profile.TryGet(out Vignette vignette)) vignette.intensity.Override(0.32f); // 0,5 fechava a sala no preto
+            EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
         }
 
@@ -122,7 +127,7 @@ namespace Game.Editor
         /// <summary>Neblina escura e o pós-processamento H (dessaturado, frio, contraste alto, vinheta forte).</summary>
         public static void ApplyMood()
         {
-            RenderSettings.ambientLight = new Color(0.55f, 0.6f, 0.75f) * 0.22f; // escuro, mas a sala inteira se lê
+            RenderSettings.ambientLight = MoodBuilder.AmbientColor * MoodBuilder.LoadOrCreateCameraSettings().Ambient; // o mesmo do jogo
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.035f, 0.035f, 0.045f);

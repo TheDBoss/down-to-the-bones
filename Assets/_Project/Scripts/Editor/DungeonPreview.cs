@@ -116,6 +116,7 @@ namespace Game.Editor
             torch.transform.SetParent(hero.transform, false);
             torch.transform.localPosition = PlayerTorch.LocalOffset;
             PlayerTorch.Configure(torch, settings, true);
+            PlayerTorch.CreateFill(hero.transform);
 
             var camGo = new GameObject("Camera");
             var cam = camGo.AddComponent<Camera>();
@@ -145,6 +146,7 @@ namespace Game.Editor
             int seed = i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int s) ? s : 42;
 
             var library = AssetDatabase.LoadAssetAtPath<RoomLibrary>(RoomPrefabBuilder.LibraryPath);
+            if (Array.IndexOf(args, "-nokit") >= 0) DungeonKit.Rooms.Clear(); // comparação: salas só com KayKit (rode BuildAll depois)
             if (library == null || Array.IndexOf(args, "-rebuild") >= 0) library = RoomPrefabBuilder.BuildAll();
             CameraSettings settings = MoodBuilder.LoadOrCreateCameraSettings();
 
@@ -154,17 +156,27 @@ namespace Game.Editor
             MoodBuilder.ApplyLighting(sun);
             MoodBuilder.CreateVolume();
 
+            // -room <id>: procura, a partir da seed, o primeiro andar que tem essa sala e centra nela.
+            int ri = Array.IndexOf(args, "-room");
+            string roomId = ri >= 0 && ri + 1 < args.Length ? args[ri + 1] : null;
             DungeonLayout layout = DungeonGenerator.Generate(seed);
+            for (int tries = 0; roomId != null && tries < 500 && !layout.Rooms.Any(r => r.Template.Id == roomId); tries++)
+                layout = DungeonGenerator.Generate(++seed);
             GameObject root = DungeonAssembler.Build(layout, library);
             var spawns = DungeonAssembler.Markers(root, MarkerKind.PlayerSpawn);
             Vector3 player = spawns[0].transform.position;
-            if (Array.IndexOf(args, "-combat") >= 0)
+            if (Array.IndexOf(args, "-combat") >= 0 || roomId != null)
             {
                 // Sala de Combate: jogador no meio, para ver o tamanho da sala e a altura das paredes.
-                PlacedRoom r = layout.Rooms[layout.IndexOf(RoomType.Combat)];
+                PlacedRoom r = roomId != null ? layout.Rooms.First(x => x.Template.Id == roomId) : layout.Rooms[layout.IndexOf(RoomType.Combat)];
                 player = new Vector3((r.X + r.Template.Width / 2f) * RoomCatalog.CellSize, 0f, (r.Y + r.Template.Height * 0.35f) * RoomCatalog.CellSize);
+                if (roomId != null) player += new Vector3(0f, 0f, -1.6f); // fora da pilha de caixas do meio
             }
             player.y = 0f;
+            float savedDistance = settings.Distance;
+            int di = Array.IndexOf(args, "-distance");
+            if (di >= 0 && di + 1 < args.Length && float.TryParse(args[di + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dist))
+                settings.Distance = dist; // só nesta captura (não salva o asset)
 
             bool styleH = Array.IndexOf(args, "-styleH") >= 0;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(
@@ -175,6 +187,7 @@ namespace Game.Editor
             torch.transform.SetParent(hero.transform, false);
             torch.transform.localPosition = PlayerTorch.LocalOffset;
             PlayerTorch.Configure(torch, settings, true);
+            PlayerTorch.CreateFill(hero.transform);
 
             // Um segundo esqueleto na beira da luz.
             var other = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -199,6 +212,20 @@ namespace Game.Editor
                 }
             }
 
+            if (roomId != null)
+            {
+                // Baú do lado do jogador: o loot também precisa ler na captura.
+                var chest = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Art/Models/Chest/SM_Chest_Dark.fbx");
+                if (chest != null)
+                {
+                    var c = (GameObject)PrefabUtility.InstantiatePrefab(chest);
+                    c.transform.SetPositionAndRotation(player + new Vector3(-3f, 0f, -1.5f), Quaternion.Euler(0f, 200f, 0f));
+                    var cm = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/Models/Chest/M_Chest_Dark.mat");
+                    foreach (Renderer rr in c.GetComponentsInChildren<Renderer>()) rr.sharedMaterial = cm;
+                    if (styleH) StyleHBuilder.ApplyToCharacter(c);
+                }
+            }
+
             var camGo = new GameObject("Camera");
             var cam = camGo.AddComponent<Camera>();
             MoodBuilder.SetupCamera(cam);
@@ -213,6 +240,8 @@ namespace Game.Editor
             string path = Path.Combine(dir, o >= 0 && o + 1 < args.Length ? args[o + 1] : "clima-camera.png");
             Render(cam, path);
             Debug.Log($"[Captura] clima seed={seed} distancia={settings.Distance} fov={settings.FieldOfView} inclinacao={settings.Pitch} -> {path}");
+            if (Array.IndexOf(args, "-measure") >= 0) Measure(cam);
+            settings.Distance = savedDistance;
         }
 
         /// <summary>
@@ -249,6 +278,7 @@ namespace Game.Editor
             torch.transform.SetParent(hero.transform, false);
             torch.transform.localPosition = PlayerTorch.LocalOffset;
             PlayerTorch.Configure(torch, settings, true);
+            PlayerTorch.CreateFill(hero.transform);
 
             var warrior = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Warrior_Enemy.prefab");
             var archer = AssetDatabase.LoadAssetAtPath<GameObject>(MonsterPrefabBuilder.Folder + "/Skeleton_Archer.prefab");
@@ -314,6 +344,7 @@ namespace Game.Editor
             torch.transform.SetParent(hero.transform, false);
             torch.transform.localPosition = PlayerTorch.LocalOffset;
             PlayerTorch.Configure(torch, settings, true);
+            PlayerTorch.CreateFill(hero.transform);
 
             var drop = AssetDatabase.LoadAssetAtPath<GameObject>(RunPrefabBuilder.Folder + "/LootDrop.prefab");
             string[] shown = { "Ouro", "Cristal", "Ferro", "Osso", "Chave", "Mochila" };
@@ -441,6 +472,45 @@ namespace Game.Editor
                 };
                 ball.GetComponent<MeshRenderer>().sharedMaterial = mat;
             }
+        }
+
+        /// <summary>
+        /// Medida da vista (orçamento de Docs/desempenho.md): renderizadores e triângulos dentro da câmera, materiais,
+        /// luzes pontuais na tela e o tempo médio de 120 renderizações em 1600 x 1200 (com espera da GPU no fim).
+        /// </summary>
+        private static void Measure(Camera cam)
+        {
+            Plane[] planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            int renderers = 0; long tris = 0;
+            var mats = new System.Collections.Generic.HashSet<Material>();
+            foreach (Renderer r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+                Mesh m = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
+                if (m == null) continue;
+                renderers += r.sharedMaterials.Length;
+                for (int i = 0; i < m.subMeshCount; i++) tris += m.GetIndexCount(i) / 3;
+                foreach (Material mt in r.sharedMaterials) if (mt != null) mats.Add(mt);
+            }
+            int lights = 0;
+            foreach (Light l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.enabled && l.type == LightType.Point && GeometryUtility.TestPlanesAABB(planes, new Bounds(l.transform.position, Vector3.one * l.range))) lights++;
+            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            cam.targetTexture = rt;
+            cam.Render();
+            var tex = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            RenderTexture.active = rt;
+            tex.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            const int n = 120;
+            for (int i = 0; i < n; i++) cam.Render();
+            tex.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); // espera a GPU terminar
+            sw.Stop();
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(tex);
+            Debug.Log($"[Medida] desenhos~{renderers} tris={tris} materiais={mats.Count} luzes_pontuais_na_tela={lights} render={sw.Elapsed.TotalMilliseconds / n:F2} ms/quadro ({SystemInfo.graphicsDeviceName})");
         }
 
         internal static void Render(Camera cam, string path)

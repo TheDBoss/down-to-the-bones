@@ -101,3 +101,7 @@ Ver `Docs/ideias-noturnas.md`:
 
 ## O que já mudou no protótipo
 - **Etapa A (equipamento e controles):** ver `Docs/etapa-a-equipamento.md`.
+- **Sala final de arte (15/12):** as três salas de Combate usam o kit próprio `SM_DK_*` (`Tools/Blender/dungeon_kit.py`, montagem em `Assets/_Project/Scripts/Editor/DungeonKit.cs`). As outras salas seguem com o KayKit até a próxima rodada. Ambiente frio azul-arroxeado mais claro (0,42), vinheta de 0,5 para 0,32, tocha do jogador de 3,2 para 4 e uma luz de contorno curta só no jogador local. Capturas em `Docs/img/sala-final/`.
+  - O enchimento e o desnível são **só visuais, sem colisor**: não mexem em NavMesh, sockets, marcadores nem portas. O desnível tem 0,2 m, então o pé afunda um pouco ao pisar nele; se incomodar, entra um colisor e o NavMesh é refeito.
+  - Luzes: a vista da sala chega a 8 luzes pontuais (2 tochas de parede, 2 braseiros, a tocha e a luz de contorno do jogador, mais tochas da sala vizinha), que é o limite de `Docs/desempenho.md`. Próximo passo, se pesar: bakear as tochas de parede e usar light probes.
+

@@ -1,4 +1,4 @@
-using Game.Net;
+﻿using Game.Net;
 using Game.Shared;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,6 +13,9 @@ namespace Game.Client
     [RequireComponent(typeof(Camera))]
     public class DungeonCamera : MonoBehaviour
     {
+        /// <summary>Ambiente frio azul-arroxeado: a masmorra é escura, mas nunca preta (Docs/arte/guia-de-estilo.md).</summary>
+        public static readonly Color AmbientColor = new Color(0.62f, 0.64f, 1f);
+
         [SerializeField] private CameraSettings _settings;
 
         public CameraSettings Asset => _settings;
@@ -84,7 +87,7 @@ namespace Game.Client
             _camera.farClipPlane = s.DistanceMax + 60f;
             // WASD segue a tela: o input é convertido com este giro antes de ir para o servidor.
             IsoMath.ViewYaw = s.Yaw;
-            RenderSettings.ambientLight = new Color(0.75f, 0.85f, 1f) * s.Ambient;
+            RenderSettings.ambientLight = AmbientColor * s.Ambient;
         }
 
         /// <summary>
