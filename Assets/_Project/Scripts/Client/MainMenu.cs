@@ -1,4 +1,4 @@
-using FishNet;
+﻿using FishNet;
 using FishNet.Managing;
 using FishNet.Transporting;
 using Game.Net;
@@ -49,11 +49,31 @@ namespace Game.Client
 
         private void Start()
         {
-            // O menu substitui os botões de teste do FishNet.
-            GameObject fishHud = GameObject.Find("NetworkHudCanvas");
-            if (fishHud != null) fishHud.SetActive(false);
+            HideFishNetHud();
             NetworkManager nm = InstanceFinder.NetworkManager;
             if (nm != null) nm.ClientManager.OnClientConnectionState += OnClientState;
+        }
+
+        /// <summary>
+        /// O menu substitui os botões de teste do FishNet. Há duas cópias do NetworkHudCanvas: uma solta na cena e
+        /// outra dentro do prefab NetworkManager do demo (filha, por isso GameObject.Find só achava a primeira e o
+        /// logo continuava por baixo da tira do Andar). Desliga toda cópia pelo filho "ServerButton".
+        /// </summary>
+        private static void HideFishNetHud()
+        {
+            foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+            {
+                if (t == null || t.name != "ServerButton" || t.parent == null) continue;
+                t.parent.gameObject.SetActive(false);
+            }
+        }
+
+        private float _hudCheckUntil = 30f;
+
+        private void LateUpdate()
+        {
+            // O NetworkManager pode surgir depois do Start; confere de vez em quando nos primeiros segundos.
+            if (Time.realtimeSinceStartup < _hudCheckUntil && Time.frameCount % 30 == 0) HideFishNetHud();
         }
 
         private void OnDestroy()
