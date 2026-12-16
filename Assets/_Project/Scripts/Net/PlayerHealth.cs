@@ -44,6 +44,8 @@ namespace Game.Net
         public event Action<int, int> HealthChanged;
         public event Action Died;
         public event Action Respawned;
+        /// <summary>Qualquer jogador morreu (cliente): vítima e dono do atacante (-1 = monstro ou armadilha). Kill feed.</summary>
+        public static event Action<PlayerHealth, int> AnyDied;
 
         private void Awake()
         {
@@ -199,6 +201,7 @@ namespace Game.Net
         private void ObserversDied(int attackerOwnerId)
         {
             Died?.Invoke();
+            AnyDied?.Invoke(this, attackerOwnerId);
         }
 
         [ObserversRpc(RunLocally = false)]

@@ -123,6 +123,13 @@ namespace Game.Net
 
         private void OnTick()
         {
+            // Hora em que o andar fecha, para o cartão do portal no HUD (só muda quando o andar muda).
+            if (RunState.Instance != null && _time != null)
+            {
+                float left = Mathf.Max(0f, _limitSeconds - (Time.time - _matchStart));
+                uint end = _time.Tick + (uint)Mathf.RoundToInt(left / (float)_time.TickDelta);
+                RunState.Instance.ServerSetDeadline(end);
+            }
             if (Playing)
                 foreach (LootDrop drop in LootDrop.All.ToArray())
                     if (drop != null) drop.ServerTick(LootRange);

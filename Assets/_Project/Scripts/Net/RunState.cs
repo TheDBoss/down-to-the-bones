@@ -26,11 +26,16 @@ namespace Game.Net
         private readonly SyncVar<bool> _altarUsed = new(false);
         private readonly SyncVar<MatchPhase> _phase = new(MatchPhase.Playing);
         private readonly SyncVar<int> _match = new(1);
+        private readonly SyncVar<uint> _endTick = new(0);
 
         public MatchPhase Phase => _phase.Value;
         public int Match => _match.Value;
         public bool DoorOpen => _doorOpen.Value;
         public int ChestMask => _chestMask.Value;
+
+        /// <summary>Segundos até o andar fechar (0 se ainda não chegou do servidor).</summary>
+        public float SecondsLeft => _endTick.Value == 0 || TimeManager == null ? 0f :
+            Mathf.Max(0f, ((long)_endTick.Value - (long)TimeManager.Tick) * (float)TimeManager.TickDelta);
 
         /// <summary>Texto do resumo da partida, segundos até recomeçar.</summary>
         public static event Action<string, float> SummaryReceived;
@@ -93,6 +98,17 @@ namespace Game.Net
                           $"situacao={run.Status} mochila={LootRules.Describe(run.Counts())} servidor={IsServerStarted}");
             }
             Debug.Log($"[Sync] partida={match} baus={_chestMask.Value} porta={_doorOpen.Value} andar={DungeonRuntime.Current?.Hash():X8} servidor={IsServerStarted}");
+        }
+
+        /// <summary>
+        /// Tick em que o andar fecha. O servidor recalcula todo tick; só sincroniza quando muda mais de 1 s
+        /// (arredondamento não gera tráfego).
+        /// </summary>
+        [Server]
+        public void ServerSetDeadline(uint endTick)
+        {
+            long diff = (long)endTick - _endTick.Value;
+            if (diff > 30 || diff < -30) _endTick.Value = endTick;
         }
 
         [Server]
